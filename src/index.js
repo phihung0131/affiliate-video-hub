@@ -1,4 +1,4 @@
-import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES } from './logic.js';
+import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince } from './logic.js';
 import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
 import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
@@ -179,24 +179,99 @@ async function updatePost(db, id, input) {
 }
 
 // ---------- search ----------
-async function search(db, code) {
+// Ghi 1 lượt tìm. Chỉ TÍNH lượt (counted=1) khi: không phải bot và cùng IP chưa được tính cho CÙNG mã trong 30 phút qua.
+// IP không lưu gốc: băm SHA-256 kèm muối bí mật, giữ 16 ký tự đầu (đủ để phân biệt khách, không đảo ngược được).
+async function logSearch(db, request, env, code, found, source) {
+  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '';
+  const bot = isBotUA(request.headers.get('user-agent') || '') ? 1 : 0;
+  const salt = await ipSalt(db, env);
+  const ipHash = ip ? (await sha256hex(salt + '|' + ip)).slice(0, 16) : null;
+  // 1 câu lệnh duy nhất → kiểm tra trùng và ghi là nguyên tử, 2 request cùng lúc không bị đếm đôi
+  await db.prepare(
+    `INSERT INTO searches(code, found, ip_hash, bot, source, counted)
+     SELECT ?1, ?2, ?3, ?4, ?5,
+       CASE WHEN ?4 = 1 THEN 0
+            WHEN ?3 IS NOT NULL AND EXISTS (SELECT 1 FROM searches WHERE code=?1 AND ip_hash=?3 AND counted=1 AND at>=?6) THEN 0
+            ELSE 1 END`
+  ).bind(code, found ? 1 : 0, ipHash, bot, source, dedupeSince(Date.now())).run();
+}
+
+async function search(db, code, request, env) {
   if (!isCode(code)) return { status: 400, data: { found: false, error: 'Mã gồm 4 chữ số' } };
   const p = await db.prepare('SELECT code, name, folder_name, link FROM products WHERE code=?').bind(code).first();
   const found = !!(p && p.link);
-  await db.prepare('INSERT INTO searches(code, found) VALUES (?,?)').bind(code, found ? 1 : 0).run();
+  await logSearch(db, request, env, code, found, 'search');
   if (!found) return { status: 404, data: { found: false, code } };
   return { status: 200, data: { found: true, code: p.code, name: p.name || p.folder_name, link: p.link } };
 }
 
+// Tóm tắt cho trang tổng quan (chỉ đếm lượt đã tính)
 async function searchStats(db, days = 30) {
   const since = new Date(Date.now() - days * 86400_000).toISOString();
-  const [recent, top, missed, total] = await Promise.all([
-    db.prepare('SELECT code, found, at FROM searches ORDER BY id DESC LIMIT 200').all(),
-    db.prepare('SELECT s.code, COUNT(*) n, pr.name FROM searches s LEFT JOIN products pr ON pr.code=s.code WHERE s.found=1 AND s.at>=? GROUP BY s.code ORDER BY n DESC LIMIT 20').bind(since).all(),
-    db.prepare('SELECT code, COUNT(*) n FROM searches WHERE found=0 AND at>=? GROUP BY code ORDER BY n DESC LIMIT 20').bind(since).all(),
-    db.prepare('SELECT COUNT(*) n, SUM(found) f FROM searches WHERE at>=?').bind(since).first(),
+  const t = await db.prepare('SELECT SUM(counted) n, SUM(CASE WHEN counted=1 THEN found ELSE 0 END) f FROM searches WHERE at>=?').bind(since).first();
+  return { days, total: t?.n || 0, found: t?.f || 0 };
+}
+
+// Dashboard thống kê: period = day (hôm nay, theo giờ) | week (7 ngày, theo ngày) | month (30 ngày, theo ngày + theo tuần).
+// Mọi mốc ngày/giờ quy về giờ Việt Nam (+7). Chỉ số "lượt" = lượt đã tính (đã lọc trùng 30 phút và bot).
+const VN = 7 * 3600_000;
+const iso = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
+function periodRange(period, now = Date.now()) {
+  const vnMidnight = Math.floor((now + VN) / 86400_000) * 86400_000 - VN; // 0h hôm nay giờ VN, tính bằng UTC ms
+  if (period === 'day') return { start: vnMidnight, prev: vnMidnight - 86400_000, bucket: 'hour' };
+  if (period === 'month') return { start: vnMidnight - 29 * 86400_000, prev: null, bucket: 'day' };
+  return { start: vnMidnight - 6 * 86400_000, prev: vnMidnight - 13 * 86400_000, bucket: 'day' }; // week
+}
+async function dashboard(db, period = 'week') {
+  if (!['day', 'week', 'month'].includes(period)) period = 'week';
+  const now = Date.now(), r = periodRange(period, now);
+  const since = iso(r.start);
+  const q = (sql, ...b) => db.prepare(sql).bind(...b);
+  const KPI = `SELECT COUNT(*) raw, COALESCE(SUM(counted),0) n, COALESCE(SUM(bot),0) bots,
+      COALESCE(SUM(CASE WHEN counted=1 THEN found ELSE 0 END),0) found,
+      COUNT(DISTINCT CASE WHEN counted=1 THEN ip_hash END) visitors FROM searches WHERE at>=? AND at<?`;
+  const series = r.bucket === 'hour'
+    ? q(`SELECT CAST(strftime('%H', at, '+7 hours') AS INTEGER) k, SUM(counted) n,
+          COUNT(DISTINCT CASE WHEN counted=1 THEN ip_hash END) u FROM searches WHERE at>=? GROUP BY k ORDER BY k`, since).all()
+    : q(`SELECT date(at,'+7 hours') k, SUM(counted) n,
+          COUNT(DISTINCT CASE WHEN counted=1 THEN ip_hash END) u FROM searches WHERE at>=? GROUP BY k ORDER BY k`, since).all();
+  const [kpi, prev, ser, weeks, top, missed, recent] = await Promise.all([
+    q(KPI, since, iso(now + 1000)).first(),
+    r.prev ? q(KPI, iso(r.prev), since).first() : Promise.resolve(null),
+    series,
+    // Tổng theo tuần (thứ Hai đầu tuần) trong toàn bộ dữ liệu còn lưu (~45 ngày)
+    q(`SELECT date(at,'+7 hours','weekday 0','-6 days') k, SUM(counted) n,
+         COUNT(DISTINCT CASE WHEN counted=1 THEN ip_hash END) u FROM searches GROUP BY k ORDER BY k DESC`).all(),
+    q(`SELECT s.code, pr.name, pr.folder_name, SUM(s.counted) n, COUNT(DISTINCT CASE WHEN s.counted=1 THEN s.ip_hash END) u,
+         SUM(CASE WHEN s.counted=1 AND s.source='go' THEN 1 ELSE 0 END) go, MAX(s.at) last
+       FROM searches s LEFT JOIN products pr ON pr.code=s.code
+       WHERE s.found=1 AND s.at>=? GROUP BY s.code HAVING n>0 ORDER BY n DESC, last DESC LIMIT 100`, since).all(),
+    q(`SELECT code, SUM(counted) n, MAX(at) last FROM searches WHERE found=0 AND at>=? GROUP BY code HAVING n>0 ORDER BY n DESC LIMIT 30`, since).all(),
+    q(`SELECT s.at, s.code, s.found, s.counted, s.bot, s.source, substr(s.ip_hash,1,6) v, pr.name
+       FROM searches s LEFT JOIN products pr ON pr.code=s.code WHERE s.at>=? ORDER BY s.id DESC LIMIT 200`, since).all(),
   ]);
-  return { days, total: total?.n || 0, found: total?.f || 0, recent: recent.results, top: top.results, missed: missed.results };
+  return { period, bucket: r.bucket, start: since, retention_days: RETENTION_DAYS, kpi, prev,
+    series: ser.results, weeks: weeks.results, top: top.results, missed: missed.results, recent: recent.results };
+}
+
+// Lưu trữ: giữ ~45 ngày lịch sử tìm kiếm, cũ hơn tự xoá (cron hằng ngày)
+const RETENTION_DAYS = 45;
+async function purgeOld(db) {
+  const r = await db.prepare('DELETE FROM searches WHERE at < ?').bind(iso(Date.now() - RETENTION_DAYS * 86400_000)).run();
+  return r.meta?.changes ?? 0;
+}
+
+// Muối băm IP: sinh ngẫu nhiên 1 lần, giữ bí mật trong D1 (không nằm trong repo)
+let saltCache = null;
+async function ipSalt(db, env) {
+  if (env.IP_SALT) return env.IP_SALT;
+  if (saltCache) return saltCache;
+  let row = await db.prepare("SELECT value FROM settings WHERE key='ip_salt'").first();
+  if (!row) {
+    await db.prepare("INSERT OR IGNORE INTO settings(key, value) VALUES ('ip_salt', ?)").bind(crypto.randomUUID() + crypto.randomUUID()).run();
+    row = await db.prepare("SELECT value FROM settings WHERE key='ip_salt'").first();
+  }
+  return (saltCache = row.value);
 }
 
 async function listPosts(db, limit = 100) {
@@ -235,7 +310,7 @@ async function route(request, env) {
     return new Response(embedScript(url.origin), { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', ...CORS } });
   }
   if (m === 'GET' && path === '/api/search') {
-    const r = await search(db, (url.searchParams.get('code') || '').trim());
+    const r = await search(db, (url.searchParams.get('code') || '').trim(), request, env);
     return json(r.data, r.status, { ...CORS, 'cache-control': 'no-store' });
   }
   // Ô tìm kiếm dạng <form> (UniLink...): /go?code=XXXX → có mã thì chuyển thẳng sang link Shopee,
@@ -244,7 +319,7 @@ async function route(request, env) {
     const code = (url.searchParams.get('code') || '').replace(/\D/g, '').slice(0, 4);
     const p = isCode(code) ? await db.prepare('SELECT link FROM products WHERE code=?').bind(code).first() : null;
     if (p && p.link && /^https?:\/\//i.test(p.link)) {
-      await db.prepare('INSERT INTO searches(code, found) VALUES (?,1)').bind(code).run();
+      await logSearch(db, request, env, code, true, 'go');
       return new Response(null, { status: 302, headers: { location: p.link, 'cache-control': 'no-store' } });
     }
     return new Response(null, { status: 302, headers: { location: '/' + (code ? '?code=' + code : ''), 'cache-control': 'no-store' } });
@@ -319,6 +394,7 @@ async function route(request, env) {
       const [products, posts, searches, queue] = await Promise.all([listProducts(db), listPosts(db, 60), searchStats(db), getQueue(db, todayIn(s.timezone), { create: false })]);
       return json({ user: user.email, settings: s, products, posts, searches, today: queue });
     }
+    if (m === 'GET' && sub === '/stats') return json(await dashboard(db, url.searchParams.get('period') || 'week'));
     if (m === 'PUT' && sub === '/settings') return json(await putSettings(db, await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/products\/(\d{4})$/))) return json(await patchProduct(db, mm[1], await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
@@ -336,6 +412,9 @@ async function route(request, env) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(purgeOld(env.DB).then((n) => console.log('purged searches', n)));
+  },
   async fetch(request, env) {
     try {
       return await route(request, env);

@@ -74,3 +74,15 @@ export function slotsFor(n, times) {
 }
 
 export const POST_STATUSES = ['planned', 'rendered', 'scheduled', 'posted', 'failed', 'skipped'];
+
+// ---------- thống kê lượt tìm ----------
+export const DEDUPE_MINUTES = 30;
+// Trình thu thập / xem trước link (không phải người thật) → ghi lại nhưng không tính lượt
+const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|meta-externalagent|whatsapp\/|curl|wget|python|go-http|axios|node-fetch|headless|lighthouse|monitor|uptime/i;
+export function isBotUA(ua) {
+  return !ua || BOT_RE.test(ua);
+}
+/** Mốc "đã tính lượt gần đây": từ thời điểm này trở đi cùng IP + cùng mã thì không tính thêm. */
+export function dedupeSince(nowMs, minutes = DEDUPE_MINUTES) {
+  return new Date(nowMs - minutes * 60_000).toISOString().slice(0, 19) + 'Z';
+}

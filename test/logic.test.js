@@ -29,3 +29,17 @@ test('giờ đăng', () => {
   assert.deepEqual(slotsFor(3, ['19:30']), ['19:30', '20:00', '20:30']);
   assert.equal(todayIn('Asia/Ho_Chi_Minh', new Date('2026-11-28T17:30:00Z')), '2026-11-29');
 });
+test('nhận diện bot và mốc chống trùng 30 phút', async () => {
+  const { isBotUA, dedupeSince } = await import('../src/logic.js');
+  assert.ok(isBotUA('facebookexternalhit/1.1')); assert.ok(isBotUA('')); assert.ok(isBotUA('Googlebot/2.1')); assert.ok(!isBotUA('Mozilla/5.0 (Linux; Android 13) Zalo android'));
+  assert.ok(!isBotUA('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 TikTok 32.1'));
+  assert.equal(dedupeSince(Date.parse('2026-11-29T10:00:00Z')), '2026-11-29T09:30:00Z');
+});
+test('hết sản phẩm mới thì quay vòng lại từ mã đăng lâu nhất', () => {
+  const P = [
+    { code: '0000', enabled: 1, post_count: 1, last_posted_at: '2026-11-01' },
+    { code: '0001', enabled: 1, post_count: 1, last_posted_at: '2026-11-02' },
+    { code: '0002', enabled: 1, post_count: 1, last_posted_at: '2026-11-03' },
+  ];
+  assert.deepEqual(pickProducts(P, 2).map((p) => p.code), ['0000', '0001']);
+});

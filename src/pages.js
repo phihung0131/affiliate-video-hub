@@ -93,12 +93,17 @@ input,select{font:inherit;padding:7px 9px;border:1px solid var(--blush);border-r
 label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none}
 .wrap{overflow-x:auto}
+.bars{display:flex;align-items:flex-end;gap:3px;height:160px;padding-top:8px}.bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0}
+.bars .b i{display:block;width:100%;background:var(--pink);border-radius:4px 4px 0 0;min-height:1px}.bars .b:hover i{background:var(--rose)}
+.bars .b small{font-size:10px;color:var(--mute);margin-top:4px;white-space:nowrap}.bars .b em{font-style:normal;font-size:10px;color:var(--rose);font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--blush);border-radius:999px;overflow:hidden}.seg button{border:0;background:#fff;padding:7px 14px;font-weight:600;cursor:pointer;color:var(--ink)}.seg button.on{background:var(--rose);color:#fff}
+.up{color:#226b3a;font-size:12px;font-weight:700}.down{color:#a12b2b;font-size:12px;font-weight:700}
 </style></head><body>
 <header><h1>🎀 Video affiliate</h1><a class="mute" href="/logout">Đăng xuất</a></header>
 <main><nav id="tabs"></nav><div id="view">Đang tải…</div></main><div class="toast" id="toast"></div>
 <script>
 var D=null,tab='today';
-var TABS={today:'Hôm nay',products:'Sản phẩm',posts:'Lịch sử đăng',searches:'Tìm kiếm',settings:'Cài đặt'};
+var TABS={today:'Hôm nay',products:'Sản phẩm',posts:'Lịch sử đăng',searches:'📊 Thống kê',settings:'Cài đặt'};
 function e(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(t){var x=document.getElementById('toast');x.textContent=t;x.style.display='block';setTimeout(function(){x.style.display='none'},2500)}
 function api(p,o){o=o||{};o.headers={'content-type':'application/json'};return fetch('/api/admin'+p,o).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||r.status);return d})})}
@@ -109,7 +114,7 @@ function render(){
   var v=document.getElementById('view'),s=D.settings,P=D.products;
   var never=P.filter(function(p){return !p.post_count&&p.enabled}).length;
   if(tab=='today'){
-    v.innerHTML='<div class="kpis"><div class="kpi"><b>'+P.length+'</b><span>sản phẩm</span></div><div class="kpi"><b>'+never+'</b><span>chưa đăng lần nào</span></div><div class="kpi"><b>'+s.videos_per_day+'</b><span>video / ngày</span></div><div class="kpi"><b>'+D.searches.total+'</b><span>lượt tìm 30 ngày</span></div></div>'+
+    v.innerHTML='<div class="kpis"><div class="kpi"><b>'+P.length+'</b><span>sản phẩm</span></div><div class="kpi"><b>'+never+'</b><span>chưa đăng lần nào</span></div><div class="kpi"><b>'+s.videos_per_day+'</b><span>video / ngày</span></div><div class="kpi"><b>'+D.searches.total+'</b><span>lượt tìm 30 ngày (đã lọc trùng)</span></div></div>'+
     '<div class="card"><div class="row" style="justify-content:space-between"><b>Lịch ngày '+e(D.today.day)+'</b><button class="act" onclick="replan()">Chọn lại video hôm nay</button></div>'+
     (D.today.items.length?'<table><tr><th>Giờ</th><th>Mã</th><th>Sản phẩm</th><th>Trạng thái</th></tr>'+D.today.items.map(function(i){return '<tr><td>'+e(i.slot)+'</td><td class="code">'+e(i.code)+'</td><td>'+e(i.name||i.folder_name)+'</td><td>'+pill(i.status)+(i.error?'<div class="mute">'+e(i.error)+'</div>':'')+'</td></tr>'}).join('')+'</table>'
     :'<p class="mute">Chưa có lịch. Lịch tự tạo lúc 0h khi Claude chạy, hoặc bấm "Chọn lại video hôm nay".</p>')+'</div>';
@@ -121,13 +126,7 @@ function render(){
   if(tab=='posts'){
     v.innerHTML='<div class="card wrap"><table><tr><th>Ngày</th><th>Giờ</th><th>Mã</th><th>Sản phẩm</th><th>Trạng thái</th><th>Caption</th></tr>'+D.posts.map(function(i){return '<tr><td>'+e(i.day)+'</td><td>'+e(i.slot)+'</td><td class="code">'+e(i.code)+'</td><td>'+e(i.name||i.folder_name)+'</td><td>'+pill(i.status)+'</td><td class="mute" style="max-width:320px">'+e(i.caption||'')+'</td></tr>'}).join('')+'</table></div>';
   }
-  if(tab=='searches'){
-    var S=D.searches;
-    v.innerHTML='<div class="kpis"><div class="kpi"><b>'+S.total+'</b><span>lượt tìm (30 ngày)</span></div><div class="kpi"><b>'+(S.found||0)+'</b><span>tìm thấy</span></div><div class="kpi"><b>'+(S.total-(S.found||0))+'</b><span>không thấy</span></div></div>'+
-    '<div class="card"><b>Mã được tìm nhiều nhất</b><table><tr><th>Mã</th><th>Sản phẩm</th><th>Lượt</th></tr>'+S.top.map(function(r){return '<tr><td class="code">'+e(r.code)+'</td><td>'+e(r.name||'')+'</td><td>'+r.n+'</td></tr>'}).join('')+'</table></div>'+
-    '<div class="card"><b>Mã tìm không ra</b><table><tr><th>Mã</th><th>Lượt</th></tr>'+S.missed.map(function(r){return '<tr><td class="code">'+e(r.code)+'</td><td>'+r.n+'</td></tr>'}).join('')+'</table></div>'+
-    '<div class="card wrap"><b>200 lượt gần nhất</b><table><tr><th>Thời gian</th><th>Mã</th><th>Kết quả</th></tr>'+S.recent.map(function(r){return '<tr><td class="mute">'+e(r.at)+'</td><td class="code">'+e(r.code)+'</td><td>'+(r.found?'✓':'✗')+'</td></tr>'}).join('')+'</table></div>';
-  }
+  if(tab=='searches'){ v.innerHTML='<div id="dash">Đang tải thống kê…</div>'; loadStats(); }
   if(tab=='settings'){
     v.innerHTML='<div class="card"><label>Số video mỗi ngày</label><input id="vpd" type="number" min="0" max="10" value="'+s.videos_per_day+'">'+
     '<label>Giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam)</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
@@ -136,6 +135,28 @@ function render(){
     '<p><button class="act" onclick="saveSettings()">Lưu cài đặt</button></p><hr style="border:0;border-top:1px solid #f3e6e9;margin:18px 0"><b>Đổi mật khẩu</b><label>Mật khẩu hiện tại</label><input id="pw0" type="password" style="width:100%"><label>Mật khẩu mới (≥ 10 ký tự)</label><input id="pw1" type="password" style="width:100%"><p><button class="act" onclick="changePw()">Đổi mật khẩu</button></p>'+
     '<p class="mute">Lịch Claude chạy lúc 0h mỗi ngày: đồng bộ folder mới trên Drive, chọn video (ưu tiên sản phẩm chưa đăng), dựng video và hẹn đăng theo các giờ trên.</p></div>';
   }
+}
+var period='week',PL={day:'Hôm nay',week:'7 ngày',month:'30 ngày'},PREV={day:'so với hôm qua',week:'so với 7 ngày trước'};
+function loadStats(){api('/stats?period='+period).then(dash).catch(function(x){var d=document.getElementById('dash');if(d)d.textContent='Lỗi: '+x.message})}
+function setPeriod(p){period=p;loadStats()}
+function delta(cur,prev){if(prev==null)return '';if(!prev)return cur?'<div class="up">mới</div>':'';var d=Math.round((cur-prev)/prev*100);return '<div class="'+(d>=0?'up':'down')+'">'+(d>=0?'▲ ':'▼ ')+Math.abs(d)+'% '+PREV[period]+'</div>'}
+function vnTime(t){if(!t)return '';var d=new Date(t);return d.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+function bars(rows,label){var m=Math.max.apply(null,rows.map(function(r){return r.n}).concat([1]));
+  return '<div class="bars">'+rows.map(function(r){return '<div class="b" title="'+e(r.t)+': '+r.n+' lượt · '+r.u+' khách"><em>'+(r.n||'')+'</em><i style="height:'+Math.round(r.n/m*130)+'px"></i><small>'+e(label(r))+'</small></div>'}).join('')+'</div>'}
+function dash(S){
+  var el=document.getElementById('dash');if(!el)return;var k=S.kpi,pv=S.prev;
+  var rows=[];
+  if(S.bucket=='hour'){var mp={};S.series.forEach(function(r){mp[r.k]=r});for(var h=0;h<24;h++){var r=mp[h]||{n:0,u:0};rows.push({n:r.n||0,u:r.u||0,t:h+'h',h:h})}}
+  else{var mp={};S.series.forEach(function(r){mp[r.k]=r});var n=period=='month'?30:7,st=new Date(Date.parse(S.start)+7*3600e3);
+    for(var i=0;i<n;i++){var d=new Date(st.getTime()+i*86400e3).toISOString().slice(0,10),r=mp[d]||{n:0,u:0};rows.push({n:r.n||0,u:r.u||0,t:d,d:d})}}
+  var lab=S.bucket=='hour'?function(r){return r.h%3==0?r.h+'h':''}:function(r){var p=r.d.split('-');return (period=='month'&&(+p[2])%3!=1)?'':p[2]+'/'+p[1]};
+  el.innerHTML='<div class="row" style="justify-content:space-between;margin-bottom:12px"><div class="seg">'+Object.keys(PL).map(function(p){return '<button class="'+(p==period?'on':'')+'" onclick="setPeriod(\\''+p+'\\')">'+PL[p]+'</button>'}).join('')+'</div><button class="act" onclick="loadStats()">↻ Làm mới</button></div>'+
+  '<div class="kpis"><div class="kpi"><b>'+k.n+'</b><span>lượt tìm link</span>'+delta(k.n,pv&&pv.n)+'</div><div class="kpi"><b>'+k.visitors+'</b><span>khách (IP) khác nhau</span>'+delta(k.visitors,pv&&pv.visitors)+'</div><div class="kpi"><b>'+k.found+'</b><span>tìm ra sản phẩm</span></div><div class="kpi"><b>'+(k.n-k.found)+'</b><span>mã không có</span></div><div class="kpi"><b>'+(k.raw-k.n)+'</b><span>lượt bị lọc (trùng 30p / bot)</span></div></div>'+
+  '<div class="card"><b>'+(S.bucket=='hour'?'Theo giờ hôm nay':'Theo ngày · '+PL[period])+'</b>'+bars(rows,lab)+'</div>'+
+  '<div class="card wrap"><b>Theo tuần</b> <span class="mute">(thứ Hai → Chủ nhật, dữ liệu giữ '+S.retention_days+' ngày)</span><table><tr><th>Tuần bắt đầu</th><th>Lượt</th><th>Khách</th></tr>'+S.weeks.map(function(w){var p=w.k.split('-');return '<tr><td>'+p[2]+'/'+p[1]+'/'+p[0]+'</td><td><b>'+(w.n||0)+'</b></td><td>'+(w.u||0)+'</td></tr>'}).join('')+'</table></div>'+
+  '<div class="card wrap"><b>Sản phẩm được tìm nhiều nhất · '+PL[period]+'</b><table><tr><th>#</th><th>Mã</th><th>Sản phẩm</th><th>Lượt</th><th>Khách</th><th>Qua link /go</th><th>Lần cuối</th></tr>'+(S.top.length?S.top.map(function(r,i){return '<tr><td class="mute">'+(i+1)+'</td><td class="code">'+e(r.code)+'</td><td>'+e(r.name||r.folder_name||'')+'</td><td><b>'+r.n+'</b></td><td>'+r.u+'</td><td>'+r.go+'</td><td class="mute">'+vnTime(r.last)+'</td></tr>'}).join(''):'<tr><td colspan="7" class="mute">Chưa có lượt tìm nào</td></tr>')+'</table></div>'+
+  (S.missed.length?'<div class="card"><b>Mã khách tìm nhưng không có</b><table><tr><th>Mã</th><th>Lượt</th><th>Lần cuối</th></tr>'+S.missed.map(function(r){return '<tr><td class="code">'+e(r.code)+'</td><td>'+r.n+'</td><td class="mute">'+vnTime(r.last)+'</td></tr>'}).join('')+'</table></div>':'')+
+  '<div class="card wrap"><b>Nhật ký gần nhất</b> <span class="mute">(✓ tính lượt · ↺ trùng trong 30p · 🤖 bot)</span><table><tr><th>Thời gian</th><th>Mã</th><th>Sản phẩm</th><th>Khách</th><th>Nguồn</th><th>Tính</th></tr>'+S.recent.map(function(r){return '<tr><td class="mute">'+vnTime(r.at)+'</td><td class="code">'+e(r.code)+'</td><td>'+(r.found?e(r.name||''):'<span class="mute">không có</span>')+'</td><td class="mute">'+(r.v?'#'+e(r.v):'—')+'</td><td class="mute">'+e(r.source||'')+'</td><td>'+(r.bot?'🤖':r.counted?'✓':'↺')+'</td></tr>'}).join('')+'</table></div>';
 }
 function saveName(c,v){api('/products/'+c,{method:'PATCH',body:JSON.stringify({name:v})}).then(function(){toast('Đã lưu tên '+c);load()}).catch(function(x){toast(x.message)})}
 function toggle(c,on){api('/products/'+c,{method:'PATCH',body:JSON.stringify({enabled:on})}).then(function(){toast(on?'Đã bật':'Đã tắt');load()}).catch(function(x){toast(x.message)})}
