@@ -30,7 +30,7 @@ const WIDGET_HTML = `<div class="avh"><div class="avh-box">
 </div></div>`;
 
 // hàm khởi tạo widget (chuỗi để nhúng vào cả 2 nơi)
-const WIDGET_JS = (api) => `function avhInit(root){
+const WIDGET_JS = (api, redirect = false) => `function avhInit(root){
   var f=root.querySelector('.avh-form'),i=root.querySelector('.avh-in'),b=root.querySelector('.avh-btn'),
       msg=root.querySelector('.avh-msg'),card=root.querySelector('.avh-card');
   i.addEventListener('input',function(){i.value=i.value.replace(/\\D/g,'').slice(0,4)});
@@ -45,6 +45,7 @@ const WIDGET_JS = (api) => `function avhInit(root){
       card.querySelector('.avh-name').textContent=d.name||('Sản phẩm '+d.code);
       card.querySelector('.avh-buy').href=d.link;
       card.classList.add('on');
+      ${redirect ? "msg.textContent='Đang chuyển sang Shopee…';setTimeout(function(){location.href=d.link},700);" : ''}
     }).catch(function(){msg.textContent='Lỗi kết nối, thử lại sau nhé'}).then(function(){b.disabled=false});
   }
   f.addEventListener('submit',function(e){e.preventDefault();go(i.value.trim())});
@@ -54,8 +55,8 @@ const WIDGET_JS = (api) => `function avhInit(root){
 export function searchPage() {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tìm sản phẩm theo mã</title><meta name="robots" content="noindex">
-<style>html,body{margin:0;background:transparent}body{padding:8px}${WIDGET_CSS}</style></head>
-<body>${WIDGET_HTML}<script>${WIDGET_JS('')}avhInit(document.querySelector('.avh'));</script></body></html>`;
+<style>html,body{margin:0;background:transparent}body{padding:24px 12px}${WIDGET_CSS}</style></head>
+<body>${WIDGET_HTML}<script>${WIDGET_JS('', true)}avhInit(document.querySelector('.avh'));if(!/code=/.test(location.search))document.querySelector('.avh-in').focus();</script></body></html>`;
 }
 
 // Script nhúng: <div id="avh-search"></div><script src="https://.../embed.js"></script>
