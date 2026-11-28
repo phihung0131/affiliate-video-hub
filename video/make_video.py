@@ -17,6 +17,7 @@ ap = argparse.ArgumentParser()
 for k in ["dir", "code", "music", "out", "script", "t1", "t2", "tag"]:
     ap.add_argument("--" + k, required=True)
 ap.add_argument("--look", default="B_trong_veo")
+ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
 a = ap.parse_args()
 LOOK = LOOKS[a.look]
@@ -80,10 +81,22 @@ subprocess.run([py, f"{HERE}/intro.py", clips["v1"], str(ss("v1", .08, intro_d +
                 f"{intro_d:.4f}", a.script, a.t1, a.t2, a.tag, LOOK, a.code], check=True)
 subprocess.run([py, f"{HERE}/body.py", f"{work}/plan.json", f"{work}/body.mp4"], check=True)
 
+# ---- watermark: chữ trắng nhỏ, mờ ~55%, góc trên-trái (tránh vùng nút/caption của TikTok & Reels)
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+wm_path = f"{work}/wm.png"
+wm = Image.new("RGBA", (720, 1280), (0, 0, 0, 0))
+if a.watermark:
+    fnt = ImageFont.truetype(os.path.join(HERE, "fonts", "Baloo-800.ttf"), 24)
+    sh = Image.new("RGBA", wm.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh).text((30, 152), a.watermark, font=fnt, fill=(60, 20, 35, 90))
+    wm.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2)))
+    ImageDraw.Draw(wm).text((28, 150), a.watermark, font=fnt, fill=(255, 255, 255, 150))
+wm.save(wm_path)
+
 def encode(crf):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{work}/intro.mp4", "-i", f"{work}/body.mp4",
-                    "-ss", f"{start:.3f}", "-i", a.music, "-filter_complex",
-                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24,format=yuv420p[v];"
+                    "-ss", f"{start:.3f}", "-i", a.music, "-i", wm_path, "-filter_complex",
+                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24[c];[c][3:v]overlay=0:0,format=yuv420p[v];"
                     f"[2:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={total-0.7:.3f}:d=0.7[a]",
                     "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)
