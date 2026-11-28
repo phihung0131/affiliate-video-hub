@@ -19,9 +19,8 @@ Dữ liệu: D1 (`products`, `posts`, `searches`, `settings`), KV (`VIDEOS`). T�
 - Folder đã có mã thì không bao giờ đổi mã. Mã chỉ lưu trên Cloudflare, không đổi tên folder.
 
 ## CI/CD
-- Pull request: `npm test` + build thử.
-- Push `main`: test → tạo D1/KV nếu chưa có → chạy migration → `wrangler deploy`.
-- Secrets cần trong GitHub: `CLOUDFLARE_API_TOKEN` (mẫu *Edit Cloudflare Workers* + quyền *D1 Edit*). Account ID đã nằm trong `wrangler.toml`.
+- GitHub Actions (`ci.yml`): mỗi push/PR chạy `npm test` + build thử.
+- Deploy: **Cloudflare Workers Builds** nối thẳng repo này; push `main` → Cloudflare chạy `npm run deploy` (tạo D1/KV nếu chưa có → migration → `wrangler deploy`). Không cần token trong GitHub.
 
 ## Bật đăng nhập cho trang quản lý
 1. Cloudflare → Zero Trust → Access → Applications → Add → Self-hosted, domain `affiliate-video-hub.<subdomain>.workers.dev`, path `admin` và `api/admin`.

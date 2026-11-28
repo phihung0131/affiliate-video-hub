@@ -4,7 +4,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "dev": "wrangler dev",
-    "db:local": "wrangler d1 migrations apply affiliate-video-hub --local"
+    "db:local": "wrangler d1 migrations apply affiliate-video-hub --local",
+    "deploy": "bash scripts/ensure-d1.sh && wrangler d1 migrations apply affiliate-video-hub --remote && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.169.0"
