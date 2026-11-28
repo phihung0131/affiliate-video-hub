@@ -93,7 +93,7 @@ label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}.row{displa
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;display:none}
 .wrap{overflow-x:auto}
 </style></head><body>
-<header><h1>🎀 Video affiliate</h1><span class="mute">${esc(email)}</span></header>
+<header><h1>🎀 Video affiliate</h1><a class="mute" href="/logout">Đăng xuất</a></header>
 <main><nav id="tabs"></nav><div id="view">Đang tải…</div></main><div class="toast" id="toast"></div>
 <script>
 var D=null,tab='today';
@@ -132,7 +132,8 @@ function render(){
     '<label>Giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam)</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
     '<label>Nền tảng</label><div class="row"><label style="margin:0"><input type="checkbox" id="ptt" '+(s.platforms.indexOf('tiktok')>=0?'checked':'')+'> TikTok</label><label style="margin:0"><input type="checkbox" id="pfb" '+(s.platforms.indexOf('facebook')>=0?'checked':'')+'> Facebook Reels</label></div>'+
     '<label>Tạm dừng</label><label style="margin:0;font-weight:400"><input type="checkbox" id="pause" '+(s.paused?'checked':'')+'> Tạm dừng làm và đăng video</label>'+
-    '<p><button class="act" onclick="saveSettings()">Lưu cài đặt</button></p><p class="mute">Lịch Claude chạy lúc 0h mỗi ngày: đồng bộ folder mới trên Drive, chọn video (ưu tiên sản phẩm chưa đăng), dựng video và hẹn đăng theo các giờ trên.</p></div>';
+    '<p><button class="act" onclick="saveSettings()">Lưu cài đặt</button></p><hr style="border:0;border-top:1px solid #f3e6e9;margin:18px 0"><b>Đổi mật khẩu</b><label>Mật khẩu hiện tại</label><input id="pw0" type="password" style="width:100%"><label>Mật khẩu mới (≥ 10 ký tự)</label><input id="pw1" type="password" style="width:100%"><p><button class="act" onclick="changePw()">Đổi mật khẩu</button></p>'+
+    '<p class="mute">Lịch Claude chạy lúc 0h mỗi ngày: đồng bộ folder mới trên Drive, chọn video (ưu tiên sản phẩm chưa đăng), dựng video và hẹn đăng theo các giờ trên.</p></div>';
   }
 }
 function saveName(c,v){api('/products/'+c,{method:'PATCH',body:JSON.stringify({name:v})}).then(function(){toast('Đã lưu tên '+c);load()}).catch(function(x){toast(x.message)})}
@@ -141,6 +142,19 @@ function replan(){api('/replan',{method:'POST',body:JSON.stringify({day:D.today.
 function saveSettings(){var pl=[];if(document.getElementById('ptt').checked)pl.push('tiktok');if(document.getElementById('pfb').checked)pl.push('facebook');
   api('/settings',{method:'PUT',body:JSON.stringify({videos_per_day:Number(document.getElementById('vpd').value),post_times:document.getElementById('pt').value.split(',').map(function(x){return x.trim()}).filter(Boolean),platforms:pl,paused:document.getElementById('pause').checked})})
   .then(function(){toast('Đã lưu');load()}).catch(function(x){toast(x.message)})}
+function changePw(){api('/password',{method:'POST',body:JSON.stringify({current:document.getElementById('pw0').value,next:document.getElementById('pw1').value})}).then(function(){toast('Đã đổi mật khẩu, đăng nhập lại nhé');setTimeout(function(){location.href='/login'},1200)}).catch(function(x){toast(x.message)})}
 load();
 </script></body></html>`;
+}
+
+export function loginPage(msg) {
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng nhập</title><meta name="robots" content="noindex">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FCF6F1;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#3b2a2f}
+form{background:#fff;border:1px solid #F4CDD4;border-radius:18px;padding:28px;width:min(340px,90vw)}h1{margin:0 0 16px;font-size:20px;color:#963E52}
+input{width:100%;box-sizing:border-box;font:inherit;padding:11px 12px;border:2px solid #F4CDD4;border-radius:12px;outline:none}input:focus{border-color:#EC8098}
+button{margin-top:12px;width:100%;border:0;border-radius:12px;padding:12px;background:#963E52;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.e{color:#a12b2b;font-size:14px;margin-top:10px;min-height:1em}</style></head><body>
+<form method="post" action="/login"><h1>🎀 Quản lý video</h1><input type="password" name="password" placeholder="Mật khẩu" autocomplete="current-password" autofocus required>
+<button type="submit">Đăng nhập</button><div class="e">${esc(msg)}</div></form></body></html>`;
 }

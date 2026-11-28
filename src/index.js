@@ -1,6 +1,7 @@
 import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES } from './logic.js';
-import { verifyAccess, safeEqual } from './access.js';
-import { searchPage, adminPage, embedScript } from './pages.js';
+import { safeEqual } from './access.js';
+import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
+import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
 
 const JSON_H = { 'content-type': 'application/json; charset=utf-8' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS', 'access-control-allow-headers': 'content-type' };
@@ -243,11 +244,24 @@ async function route(request, env) {
     return err('Not found', 404);
   }
 
-  // Admin (Cloudflare Access)
+  // Đăng nhập
+  const HTML = { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' };
+  if (path === '/login' && m === 'GET') return new Response(loginPage(''), { headers: HTML });
+  if (path === '/login' && m === 'POST') {
+    const r = await login(request, db, env);
+    if (!r.ok) return new Response(loginPage(r.msg), { status: 401, headers: HTML });
+    return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': r.cookie } });
+  }
+  if (path === '/logout') return new Response(null, { status: 303, headers: { location: '/login', 'set-cookie': logoutCookie } });
+
+  // Admin (cần đăng nhập)
   if (path === '/admin' || path.startsWith('/api/admin/')) {
-    const user = await verifyAccess(request, env);
-    if (!user) return err('Cần đăng nhập qua Cloudflare Access', 403);
-    if (path === '/admin') return new Response(adminPage(user.email), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' } });
+    if (!(env.DEV_ADMIN === '1' || (await isLoggedIn(request, db)))) {
+      if (path === '/admin') return new Response(null, { status: 303, headers: { location: '/login' } });
+      return err('Cần đăng nhập', 401);
+    }
+    const user = { email: 'admin' };
+    if (path === '/admin') return new Response(adminPage(user.email), { headers: HTML });
     const sub = path.slice('/api/admin'.length);
     let mm;
     if (m === 'GET' && sub === '/overview') {
@@ -258,6 +272,12 @@ async function route(request, env) {
     if (m === 'PUT' && sub === '/settings') return json(await putSettings(db, await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/products\/(\d{4})$/))) return json(await patchProduct(db, mm[1], await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
+    if (m === 'POST' && sub === '/password') {
+      const b = await body(request);
+      const e = await changePassword(db, env, b.current, b.next);
+      if (e) throw new HttpError(e);
+      return json({ ok: true }, 200, { 'set-cookie': logoutCookie });
+    }
     if (m === 'POST' && sub === '/replan') return json(await replan(db, (await body(request)).day));
     return err('Not found', 404);
   }
