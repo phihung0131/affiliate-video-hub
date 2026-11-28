@@ -203,6 +203,12 @@ async function route(request, env) {
     return json(r.data, r.status, { ...CORS, 'cache-control': 'no-store' });
   }
   if (path === '/api/health') return json({ ok: true });
+  let vm;
+  if ((m === 'GET' || m === 'HEAD') && (vm = path.match(/^\/v\/([a-z0-9-]{6,64})\.mp4$/))) {
+    const obj = await env.VIDEOS.getWithMetadata(vm[1], { type: 'stream' });
+    if (!obj.value) return err('Not found', 404);
+    return new Response(m === 'HEAD' ? null : obj.value, { headers: { 'content-type': 'video/mp4', 'cache-control': 'public, max-age=3600', ...(obj.metadata?.size ? { 'content-length': String(obj.metadata.size) } : {}) } });
+  }
 
   // Bot (lịch chạy Claude hằng ngày)
   if (path.startsWith('/api/bot/')) {
@@ -215,6 +221,14 @@ async function route(request, env) {
     let mm;
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/products\/(\d{4})$/))) return json(await patchProduct(db, mm[1], await body(request)));
+    if (m === 'PUT' && (mm = sub.match(/^\/videos\/(\d+)$/))) {
+      // video đã dựng → lưu tạm 3 ngày để Buffer tải về; trả link công khai khó đoán
+      const buf = await request.arrayBuffer();
+      if (buf.byteLength < 1000 || buf.byteLength > 25 * 1024 * 1024) throw new HttpError('Video phải nhỏ hơn 25MB');
+      const key = `p${mm[1]}-${crypto.randomUUID().slice(0, 12)}`;
+      await env.VIDEOS.put(key, buf, { expirationTtl: 3 * 86400, metadata: { size: buf.byteLength } });
+      return json({ url: `${url.origin}/v/${key}.mp4`, key, bytes: buf.byteLength });
+    }
     return err('Not found', 404);
   }
 

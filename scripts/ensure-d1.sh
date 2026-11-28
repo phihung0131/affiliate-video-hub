@@ -9,3 +9,12 @@ if [ -z "$ID" ]; then
 fi
 sed -i "s/^database_id = .*/database_id = \"$ID\"/" wrangler.toml
 echo "D1 id: $ID"
+
+# KV lưu video tạm
+KV=$(npx wrangler kv namespace list | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s);const x=a.find(n=>n.title==='affiliate-video-hub-videos');process.stdout.write(x?x.id:'')})")
+if [ -z "$KV" ]; then
+  npx wrangler kv namespace create affiliate-video-hub-videos >/dev/null || true
+  KV=$(npx wrangler kv namespace list | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=JSON.parse(s);process.stdout.write(a.find(n=>n.title==='affiliate-video-hub-videos').id)})")
+fi
+sed -i "s/^id = \"0\{32\}\".*/id = \"$KV\"/" wrangler.toml
+echo "KV id: $KV"
