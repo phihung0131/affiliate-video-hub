@@ -1,0 +1,96 @@
+"""Dựng 1 video affiliate hoàn chỉnh từ folder sản phẩm.
+
+python3 make_video.py --dir PRODUCT_DIR --code 0007 --music "path.mp3" --out out.mp4 \
+    --script "Xinh xỉu luôn" --t1 "Đầm Tơ" --t2 "Ren Hoa 3D" --tag "dáng midi · đi tiệc · đi biển" [--look B_trong_veo]
+
+PRODUCT_DIR chứa <folder>_v1/_v2/_v3.mp4 và <folder>.jpg (ảnh sản phẩm). Video ra: 720x1280, 24fps,
+intro scrapbook 5 nhịp (có "Mã XXXX" trên polaroid) + thân video cắt theo nhịp, KHÔNG có chữ ở phần thân.
+"""
+import argparse, glob, json, os, subprocess, sys
+import librosa, numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from looks import LOOKS
+
+ap = argparse.ArgumentParser()
+for k in ["dir", "code", "music", "out", "script", "t1", "t2", "tag"]:
+    ap.add_argument("--" + k, required=True)
+ap.add_argument("--look", default="B_trong_veo")
+ap.add_argument("--max-mb", type=float, default=20.0)
+a = ap.parse_args()
+LOOK = LOOKS[a.look]
+work = os.path.splitext(a.out)[0] + "_work"
+os.makedirs(work, exist_ok=True)
+
+def find(pattern):
+    m = sorted(glob.glob(os.path.join(a.dir, pattern)))
+    if not m:
+        sys.exit(f"Thiếu file {pattern} trong {a.dir}")
+    return m[0]
+
+clips = {f"v{i}": find(f"*_v{i}.mp4") for i in (1, 2, 3)}
+prod = [p for p in glob.glob(os.path.join(a.dir, "*.jpg")) if not p.endswith("_img.jpg")]
+prod_img = prod[0] if prod else find("*.jpg")
+
+def dur(p):
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+                                capture_output=True, text=True, check=True).stdout)
+D = {k: dur(v) for k, v in clips.items()}
+
+# ---- nhạc: BPM + nhịp
+y, sr = librosa.load(a.music, sr=22050, mono=True)
+tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time")
+bpm = float(np.atleast_1d(tempo)[0])
+mult = 2 if bpm > 125 else 1          # nhạc nhanh: mỗi đoạn ăn 2 nhịp (half-time) cho đỡ dồn dập
+beat = 60.0 / bpm
+# chọn điểm bắt đầu: nhịp đầu tiên sau 1.5s mà năng lượng đã lên (>= 60% trung vị)
+rms = librosa.feature.rms(y=y)[0]
+rt = librosa.times_like(rms, sr=sr)
+med = np.median(rms)
+start = next((b for b in beats if b >= 1.5 and rms[min(len(rms) - 1, np.searchsorted(rt, b))] >= 0.6 * med), beats[0])
+music_len = len(y) / sr
+
+# ---- kế hoạch thân video (tỉ lệ vị trí theo độ dài clip, an toàn với clip ngắn)
+def ss(c, frac, need):
+    return round(max(0.0, min(D[c] * frac, D[c] - need - 0.2)), 2)
+B = lambda n: n * mult
+need = lambda n: n * beat + 0.3
+plan = [
+    ["crop", {"c": "v1", "ss": ss("v1", .25, need(B(1))), "cx": 360, "cy": 560}, B(1), None],
+    ["crop", {"c": "v2", "ss": ss("v2", .6, need(B(1))), "cx": 360, "cy": 1000}, B(1), "cut"],
+    ["crop", {"c": "v3", "ss": ss("v3", .25, need(B(1))), "cx": 360, "cy": 760}, B(1), "cut"],
+    ["full", {"c": "v1", "ss": ss("v1", .4, need(B(3))), "mv": "out"}, B(3), "cut"],
+    ["trip", {"a": ["v1", ss("v1", .05, need(B(4)))], "b": ["v2", ss("v2", .35, need(B(4)))], "c": ["v2", ss("v2", .2, need(B(4)))]}, B(4), "fade"],
+    ["slow", {"c": "v3", "ss": ss("v3", .12, need(B(4)) * 0.7), "speed": 0.7}, B(4), "fade"],
+    ["full", {"c": "v2", "ss": ss("v2", .55, need(B(4))), "mv": "in"}, B(4), "fade"],
+    ["full", {"c": "v3", "ss": ss("v3", .45, need(B(4))), "mv": "out"}, B(4), "fade"],
+    ["full", {"c": "v1", "ss": ss("v1", .65, need(B(3))), "mv": "in"}, B(3), "fade"],
+]
+intro_beats = 5 * mult
+intro_d = intro_beats * beat
+body_d = sum(p[2] for p in plan) * beat
+total = intro_d + body_d
+if start + total > music_len:                 # nhạc không đủ dài → lùi điểm bắt đầu
+    start = max(0.0, music_len - total - 0.05)
+json.dump({"clips": clips, "bpm": bpm, "look": LOOK, "plan": plan}, open(f"{work}/plan.json", "w"), indent=1)
+
+py = sys.executable
+subprocess.run([py, f"{HERE}/intro.py", clips["v1"], str(ss("v1", .08, intro_d + .3)), prod_img, f"{work}/intro.mp4",
+                f"{intro_d:.4f}", a.script, a.t1, a.t2, a.tag, LOOK, a.code], check=True)
+subprocess.run([py, f"{HERE}/body.py", f"{work}/plan.json", f"{work}/body.mp4"], check=True)
+
+def encode(crf):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{work}/intro.mp4", "-i", f"{work}/body.mp4",
+                    "-ss", f"{start:.3f}", "-i", a.music, "-filter_complex",
+                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24,format=yuv420p[v];"
+                    f"[2:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={total-0.7:.3f}:d=0.7[a]",
+                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)
+crf = 18
+encode(crf)
+while os.path.getsize(a.out) > a.max_mb * 1e6 and crf < 28:
+    crf += 2
+    encode(crf)
+print(json.dumps({"out": a.out, "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2),
+                  "mb": round(os.path.getsize(a.out) / 1e6, 2), "crf": crf}, ensure_ascii=False))
