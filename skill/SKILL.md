@@ -1,9 +1,9 @@
 ---
 name: affiliate-daily-video
-description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng ngày hoặc khi cần làm video cho một mã sản phẩm.
+description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng tuần (lập lịch 7 ngày tới), khi chạy thủ công, hoặc khi cần làm video cho một mã sản phẩm.
 ---
 
-# Video affiliate hằng ngày — @dieplam1403
+# Video affiliate — lập lịch 7 ngày — @dieplam1403
 
 Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng watermark, cùng kiểu caption. Không tự sáng tạo khác chuẩn dưới đây.
 
@@ -21,8 +21,13 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
    - `GET $WORKER/api/bot/products` để biết folder nào đã có mã.
    - Với folder **mới**: đọc `name.txt` và `link.txt`; viết `name` gọn (xem "Làm gọn tên").
    - `POST $WORKER/api/bot/sync` với `{"folders":[{folder_id, folder_name, created_at, link, name_raw, name?}]}` cho **tất cả** folder. Mã do server cấp, tăng dần theo `createdTime`, không bao giờ tự đặt mã.
-3. **Lấy lịch**: `GET $WORKER/api/bot/queue` (mặc định là hôm nay). Chỉ xử lý item `status = planned`. Nếu `settings.paused` hoặc không có item thì dừng.
-4. **Với mỗi item** (theo thứ tự `slot`):
+3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<7 ngày trước>&days=7&create=0` (chỉ đọc, không tạo lịch) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"` (server tự tăng số lần đăng). Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`.
+4. **Lấy lịch 7 ngày tới (idempotent)**: `GET $WORKER/api/bot/week?days=7` (mặc định bắt đầu từ hôm nay). Server chỉ tạo lịch cho ngày còn trống; ngày đã có lượt đăng giữ nguyên; mã đang chờ đăng ở ngày khác không bị chọn lại. Nếu `settings.paused` thì dừng.
+   - Bỏ qua item `scheduled` / `posted` / `skipped` — ngày đó đã xong.
+   - Xử lý item `planned` và `failed` (thử lại). Item `rendered` đã có `video_file_id` thì không dựng lại, tải video từ Drive rồi làm tiếp từ bước 6.
+   - Bỏ qua item có `dueAt` đã qua (`PATCH status:"skipped"`).
+   - Chạy nhiều lần trong tuần không tạo trùng: luôn dựa vào trạng thái trên server.
+5. **Với mỗi item cần làm** (theo thứ tự ngày rồi `slot`):
    1. Tải `<folder>_v1/_v2/_v3.mp4` và `<folder>.jpg` (ảnh sản phẩm, không phải `_img.jpg`) bằng Drive `download_file_content`; file được lưu xuống đĩa, chép vào `/tmp/p<code>/` với đúng tên gốc.
    2. Chọn nhạc trong `Nhạc nền`: ưu tiên bài chưa dùng gần đây (xem caption các post cũ trong `GET /api/bot/queue?day=…` hoặc nhớ trong lượt chạy), hợp vibe sản phẩm: 01–10 nhẹ/dễ thương (váy, đầm bánh bèo), 11–21 tươi sáng (đồ đi chơi, đi biển), 22–30 groove (đồ cá tính, streetwear).
    3. Dựng:
@@ -32,14 +37,14 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       ```
       Mặc định đã đúng chuẩn: màu `B_trong_veo`, watermark `@dieplam1403`, 720x1280 24fps, ≤20MB. Không đổi các mặc định này.
    4. **Tự kiểm tra**: trích khung ở giây 2 và giây 9, xem bằng mắt: intro có "Mã <code>" trên polaroid, chữ tiếng Việt đủ dấu, không có chữ nào khác ở phần thân, watermark mờ góc trên-trái. Lỗi thì sửa rồi dựng lại.
-   5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>.mp4`.
+   5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>.mp4`, rồi `PATCH status:"rendered", video_file_id` ngay (để lượt chạy sau không dựng lại).
    6. `PUT $WORKER/api/bot/videos/<post id>` (body = file mp4, `--data-binary`) → nhận `url` công khai tạm.
-   7. Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url}}]`:
+   7. Chống đăng trùng: Buffer `list_posts` các bài đã hẹn trên kênh; nếu đã có bài đúng giờ `dueAt` chứa `mã <code>` thì dùng lại id đó, không tạo mới. Gói Buffer Free giới hạn 10 bài hẹn/kênh — nếu báo vượt giới hạn thì dừng, ghi `failed` với lỗi rõ ràng.
+      Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url}}]`:
       - TikTok: `channelId` TikTok, `text` = caption.
       - Facebook: `channelId` Facebook, `metadata.facebook.type = "reel"`, `text` = caption.
       Chỉ đăng lên nền tảng có trong `settings.platforms`. Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
    8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
-5. **Hôm sau**: trước khi làm lịch mới, xem các item ngày trước còn `scheduled`; dùng Buffer `get_post` kiểm tra, đã đăng thì `PATCH status:"posted"` (server tự tăng số lần đăng).
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.
@@ -64,4 +69,4 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
   ```
 
 ## Báo cáo cuối lượt
-Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), đã dựng/hẹn đăng những mã nào lúc mấy giờ, lỗi (nếu có).
+Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), bảng 7 ngày: ngày → mã → giờ → trạng thái (mới hẹn / đã có sẵn / lỗi).

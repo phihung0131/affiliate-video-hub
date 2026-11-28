@@ -101,6 +101,29 @@ async function patchProduct(db, code, input) {
 }
 
 // ---------- queue / posts ----------
+// Mã đang chờ đăng (đã lên kế hoạch / đã dựng / đã hẹn) ở các ngày khác — tránh trùng khi lập lịch nhiều ngày.
+async function pendingCodes(db, exceptDay) {
+  const { results } = await db.prepare("SELECT DISTINCT code FROM posts WHERE status IN ('planned','rendered','scheduled') AND day<>?").bind(exceptDay || '').all();
+  return new Set(results.map((r) => r.code));
+}
+
+function addDays(day, n) {
+  const d = new Date(day + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Lập lịch idempotent cho N ngày: ngày đã có lượt đăng thì giữ nguyên, ngày trống thì tạo mới.
+async function getWeek(db, start, days, create = true) {
+  const s = await getSettings(db);
+  start = start || todayIn(s.timezone);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new HttpError('start phải dạng YYYY-MM-DD');
+  days = Math.min(Math.max(parseInt(days || '7', 10) || 7, 1), 14);
+  const out = [];
+  for (let i = 0; i < days; i++) out.push(await getQueue(db, addDays(start, i), { create }));
+  return { start, days: out.map(({ day, items }) => ({ day, items })), settings: s };
+}
+
 async function getQueue(db, day, { create = true } = {}) {
   const s = await getSettings(db);
   day = day || todayIn(s.timezone);
@@ -110,7 +133,7 @@ async function getQueue(db, day, { create = true } = {}) {
   ).bind(day).all();
   if (!results.length && create && !s.paused && s.videos_per_day > 0) {
     const products = await listProducts(db);
-    const picks = pickProducts(products, s.videos_per_day);
+    const picks = pickProducts(products, s.videos_per_day, await pendingCodes(db, day));
     const slots = slotsFor(picks.length, s.post_times);
     if (picks.length) {
       await db.batch(picks.slice(0, slots.length).map((p, i) =>
@@ -130,7 +153,7 @@ async function replan(db, day) {
   if (need > 0 && !s.paused) {
     const usedSlots = new Set(keep.map((k) => k.slot));
     const slots = slotsFor(s.videos_per_day, s.post_times).filter((t) => !usedSlots.has(t));
-    const picks = pickProducts(await listProducts(db), Math.min(need, slots.length), new Set(keep.map((k) => k.code)));
+    const picks = pickProducts(await listProducts(db), Math.min(need, slots.length), new Set([...keep.map((k) => k.code), ...(await pendingCodes(db, day))]));
     if (picks.length) await db.batch(picks.map((p, i) => db.prepare('INSERT OR IGNORE INTO posts(day, slot, code) VALUES (?,?,?)').bind(day, slots[i], p.code)));
   }
   return getQueue(db, day, { create: false });
@@ -228,6 +251,7 @@ async function route(request, env) {
     if (!(await botAuthorized(request, env))) return err('Unauthorized', 401);
     const sub = path.slice('/api/bot'.length);
     if (m === 'POST' && sub === '/sync') return json(await syncFolders(db, (await body(request)).folders));
+    if (m === 'GET' && sub === '/week') return json(await getWeek(db, url.searchParams.get('start'), url.searchParams.get('days'), url.searchParams.get('create') !== '0'));
     if (m === 'GET' && sub === '/queue') return json(await getQueue(db, url.searchParams.get('day')));
     if (m === 'GET' && sub === '/products') return json(await listProducts(db));
     let mm;
@@ -238,7 +262,7 @@ async function route(request, env) {
       const buf = await request.arrayBuffer();
       if (buf.byteLength < 1000 || buf.byteLength > 25 * 1024 * 1024) throw new HttpError('Video phải nhỏ hơn 25MB');
       const key = `p${mm[1]}-${crypto.randomUUID().slice(0, 12)}`;
-      await env.VIDEOS.put(key, buf, { expirationTtl: 3 * 86400, metadata: { size: buf.byteLength } });
+      await env.VIDEOS.put(key, buf, { expirationTtl: 10 * 86400, metadata: { size: buf.byteLength } });
       return json({ url: `${url.origin}/v/${key}.mp4`, key, bytes: buf.byteLength });
     }
     return err('Not found', 404);
