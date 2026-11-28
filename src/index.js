@@ -238,6 +238,17 @@ async function route(request, env) {
     const r = await search(db, (url.searchParams.get('code') || '').trim());
     return json(r.data, r.status, { ...CORS, 'cache-control': 'no-store' });
   }
+  // Ô tìm kiếm dạng <form> (UniLink...): /go?code=XXXX → có mã thì chuyển thẳng sang link Shopee,
+  // không có thì về trang tìm mã (trang đó tự tìm lại và ghi lịch sử, nên ở đây không ghi để tránh trùng).
+  if (m === 'GET' && path === '/go') {
+    const code = (url.searchParams.get('code') || '').replace(/\D/g, '').slice(0, 4);
+    const p = isCode(code) ? await db.prepare('SELECT link FROM products WHERE code=?').bind(code).first() : null;
+    if (p && p.link && /^https?:\/\//i.test(p.link)) {
+      await db.prepare('INSERT INTO searches(code, found) VALUES (?,1)').bind(code).run();
+      return new Response(null, { status: 302, headers: { location: p.link, 'cache-control': 'no-store' } });
+    }
+    return new Response(null, { status: 302, headers: { location: '/' + (code ? '?code=' + code : ''), 'cache-control': 'no-store' } });
+  }
   if (path === '/api/health') return json({ ok: true });
   let vm;
   if ((m === 'GET' || m === 'HEAD') && (vm = path.match(/^\/v\/([a-z0-9-]{6,64})\.mp4$/))) {
