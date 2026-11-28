@@ -2,6 +2,7 @@ name = "affiliate-video-hub"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+account_id = "8c1b4be66b0d369ba4eabc03e748658d"
 
 [[d1_databases]]
 binding = "DB"

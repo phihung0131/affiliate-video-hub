@@ -21,7 +21,7 @@ Dữ liệu: D1 (`products`, `posts`, `searches`, `settings`), KV (`VIDEOS`). T�
 ## CI/CD
 - Pull request: `npm test` + build thử.
 - Push `main`: test → tạo D1/KV nếu chưa có → chạy migration → `wrangler deploy`.
-- Secrets cần trong GitHub: `CLOUDFLARE_API_TOKEN` (mẫu *Edit Cloudflare Workers* + quyền *D1 Edit*), `CLOUDFLARE_ACCOUNT_ID`.
+- Secrets cần trong GitHub: `CLOUDFLARE_API_TOKEN` (mẫu *Edit Cloudflare Workers* + quyền *D1 Edit*). Account ID đã nằm trong `wrangler.toml`.
 
 ## Bật đăng nhập cho trang quản lý
 1. Cloudflare → Zero Trust → Access → Applications → Add → Self-hosted, domain `affiliate-video-hub.<subdomain>.workers.dev`, path `admin` và `api/admin`.
