@@ -41,7 +41,3 @@ jobs:
         run: npx wrangler d1 migrations apply affiliate-video-hub --remote
       - if: env.SKIP != '1'
         run: npx wrangler deploy
-      - name: Đặt BOT_API_KEY
-        if: env.SKIP != '1' && env.BOT_API_KEY != ''
-        env: { BOT_API_KEY: "${{ secrets.BOT_API_KEY }}" }
-        run: echo "$BOT_API_KEY" | npx wrangler secret put BOT_API_KEY

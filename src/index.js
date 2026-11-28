@@ -182,6 +182,18 @@ async function listPosts(db, limit = 100) {
   return results;
 }
 
+async function sha256hex(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function botAuthorized(request, env) {
+  const auth = request.headers.get('authorization') || '';
+  if (!auth.startsWith('Bearer ')) return false;
+  const key = auth.slice(7);
+  if (env.BOT_API_KEY && safeEqual(key, env.BOT_API_KEY)) return true; // dev / secret tuỳ chọn
+  return !!env.BOT_API_KEY_SHA256 && safeEqual(await sha256hex(key), env.BOT_API_KEY_SHA256);
+}
+
 // ---------- router ----------
 async function route(request, env) {
   const url = new URL(request.url);
@@ -212,8 +224,7 @@ async function route(request, env) {
 
   // Bot (lịch chạy Claude hằng ngày)
   if (path.startsWith('/api/bot/')) {
-    const auth = request.headers.get('authorization') || '';
-    if (!env.BOT_API_KEY || !safeEqual(auth, `Bearer ${env.BOT_API_KEY}`)) return err('Unauthorized', 401);
+    if (!(await botAuthorized(request, env))) return err('Unauthorized', 401);
     const sub = path.slice('/api/bot'.length);
     if (m === 'POST' && sub === '/sync') return json(await syncFolders(db, (await body(request)).folders));
     if (m === 'GET' && sub === '/queue') return json(await getQueue(db, url.searchParams.get('day')));

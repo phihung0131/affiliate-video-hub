@@ -14,6 +14,8 @@ binding = "VIDEOS"
 id = "00000000000000000000000000000000" # CI thay bằng id thật
 
 [vars]
+# SHA-256 của khoá bot (khoá thật chỉ nằm trong lịch chạy Claude)
+BOT_API_KEY_SHA256 = "8dc36ce7cd9e343f738e26c57ab106502c64092368296c4e866f98424bef60b6"
 # Điền sau khi bật Cloudflare Access cho trang quản lý (xem README)
 ACCESS_TEAM_DOMAIN = ""
 ACCESS_AUD = ""
