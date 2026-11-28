@@ -58,8 +58,8 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       - **Threads** (`channelId` Threads): **không đăng video**, đăng 4 ảnh shot ở trên.
         - Upload từng ảnh: `PUT $WORKER/api/bot/videos/<post id>?type=jpg` (body = file jpg) → nhận `url` dạng `/v/<key>.jpg`.
         - `create_post` với `text` = câu hook (xem "Bài Threads"), `assets` = 4 ảnh (`{image:{url, metadata:{altText}}}`).
-        - `metadata.threads = {type:"post", thread:[{text: hook, assets: 4 ảnh}, {text: reply, metadata:{threads:{linkAttachment:{url:"$WORKER/go?code=<code>"}}}}]}`. Link chỉ để ở reply, không để ở bài chính.
-        - Giờ đăng: `<day>T21:00:00+07:00` (sau video 19:30). Chống trùng: `list_posts` kênh Threads, đã có bài đúng giờ chứa link `go?code=<code>` thì dùng lại.
+        - `metadata.threads = {type:"post", thread:[{text: hook, assets: 4 ảnh}, {text: reply, metadata:{threads:{linkAttachment:{url:"<link Shopee của sản phẩm>"}}}}]}`. Link chỉ để ở reply, không để ở bài chính.
+        - Giờ đăng: `<day>T21:00:00+07:00` (sau video 19:30). Chống trùng: `list_posts` kênh Threads, đã có bài đúng giờ có reply chứa `mã <code>` thì dùng lại.
       Chỉ đăng lên nền tảng có trong `settings.platforms` (`tiktok`, `facebook`, `threads`). Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
    8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, threads_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
 
@@ -88,7 +88,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 ## Bài Threads (gen Z, KHÔNG quảng cáo)
 - Bài chính: 1–2 câu **gây tranh luận vui / hot take / câu hỏi chia phe** để kéo comment. Giọng gen Z, xưng "tui", gọi "bà/mấy bà". Ví dụ mở đầu: "Hot take:", "Unpopular opinion:", "Hỏi thật:", "chia 2 phe…", "comment số 1 hay 2".
 - Cấm trong bài chính: mã, link, giá, "mua ngay", "giảm giá", hashtag, lời khen sản phẩm kiểu quảng cáo. Không bịa chuyện người thật, không bịa review khách hàng.
-- Reply (thread item 2): ngắn, nối tiếp câu chuyện + mã, ví dụ "mã 0004 cho phe muốn cả hai 👇", kèm `linkAttachment` `$WORKER/go?code=<code>`.
+- Reply (thread item 2): ngắn, nối tiếp câu chuyện + mã, ví dụ "mã 0004 cho phe muốn cả hai 👇", kèm `linkAttachment` = **link Shopee trực tiếp** của sản phẩm (trường `link` trong `GET $WORKER/api/bot/products`).
 - Mỗi bài một kiểu hook khác nhau, không lặp lại câu mở đầu trong cùng tuần.
 - Ví dụ:
   ```
