@@ -44,6 +44,8 @@ D = {k: dur(v) for k, v in clips.items()}
 y, sr = librosa.load(a.music, sr=22050, mono=True)
 tempo, beats = librosa.beat.beat_track(y=y, sr=sr, units="time")
 bpm = float(np.atleast_1d(tempo)[0])
+while bpm < 70:      # librosa hay nhận nửa nhịp với nhạc chậm (vd 45 → thật ra ~90) → video dài bất thường
+    bpm *= 2
 mult = 2 if bpm > 125 else 1          # nhạc nhanh: mỗi đoạn ăn 2 nhịp (half-time) cho đỡ dồn dập
 beat = 60.0 / bpm
 # chọn điểm bắt đầu: nhịp đầu tiên sau 1.5s mà năng lượng đã lên (>= 60% trung vị)
@@ -130,5 +132,17 @@ while os.path.getsize(a.out) > a.max_mb * 1e6 and crf < 28:
     crf += 2
     encode(crf)
 import shutil; shutil.copy(cover_path, os.path.splitext(a.out)[0] + "_cover.png")
+
+# ---- ảnh cho Threads: cắt từ video đã che mặt, ở giữa các cảnh (tránh khung đang fade)
+shots, t0 = [], intro_d
+seg_t = []
+for p_ in plan:
+    seg_t.append((t0, t0 + p_[2] * beat)); t0 += p_[2] * beat
+for i in (0, 1, 2, 4):
+    if i < len(seg_t):
+        t = (seg_t[i][0] + seg_t[i][1]) / 2
+        sp = os.path.splitext(a.out)[0] + f"_shot{len(shots) + 1}.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", src_v, "-frames:v", "1", "-q:v", "2", sp], check=True)
+        shots.append(sp)
 print(json.dumps({"out": a.out, "cover": os.path.splitext(a.out)[0] + "_cover.png", "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2),
-                  "mb": round(os.path.getsize(a.out) / 1e6, 2), "crf": crf}, ensure_ascii=False))
+                  "mb": round(os.path.getsize(a.out) / 1e6, 2), "crf": crf, "shots": shots}, ensure_ascii=False))

@@ -251,12 +251,12 @@ async function route(request, env) {
   }
   if (path === '/api/health') return json({ ok: true });
   let vm;
-  if ((m === 'GET' || m === 'HEAD') && (vm = path.match(/^\/v\/([a-z0-9-]{6,64})\.mp4$/))) {
+  if ((m === 'GET' || m === 'HEAD') && (vm = path.match(/^\/v\/([a-z0-9-]{6,64})\.(mp4|jpg)$/))) {
     // Hỗ trợ Range (206) — trình phát video trên iPhone/Safari và nhiều nền tảng bắt buộc phải có.
     const obj = await env.VIDEOS.getWithMetadata(vm[1], { type: 'arrayBuffer' });
     if (!obj.value) return err('Not found', 404);
     const buf = obj.value, size = buf.byteLength;
-    const base = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=3600' };
+    const base = { 'content-type': vm[2] === 'jpg' ? 'image/jpeg' : 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=3600' };
     const rm = (request.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/);
     if (rm && (rm[1] !== '' || rm[2] !== '')) {
       let start, end;
@@ -287,7 +287,9 @@ async function route(request, env) {
       const want = url.searchParams.get('key') || '';
       const key = new RegExp(`^p${mm[1]}-[a-z0-9-]{6,40}$`).test(want) ? want : `p${mm[1]}-${crypto.randomUUID().slice(0, 12)}`;
       await env.VIDEOS.put(key, buf, { expirationTtl: 10 * 86400, metadata: { size: buf.byteLength } });
-      return json({ url: `${url.origin}/v/${key}.mp4`, key, bytes: buf.byteLength });
+      // ?type=jpg: ảnh (cho Threads) — cùng kho, phục vụ ở /v/<key>.jpg
+      const ext = url.searchParams.get('type') === 'jpg' ? 'jpg' : 'mp4';
+      return json({ url: `${url.origin}/v/${key}.${ext}`, key, bytes: buf.byteLength });
     }
     return err('Not found', 404);
   }
