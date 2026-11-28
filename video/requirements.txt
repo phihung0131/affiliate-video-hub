@@ -1,3 +1,4 @@
 librosa>=0.10
 numpy
 Pillow
+opencv-python-headless>=4.8

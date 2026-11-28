@@ -19,6 +19,7 @@ for k in ["dir", "code", "music", "out", "script", "t1", "t2", "tag"]:
 ap.add_argument("--look", default="B_trong_veo")
 ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
+ap.add_argument("--no-face-glow", dest="face_glow", action="store_false", help="tắt che mặt bằng đốm sáng")
 a = ap.parse_args()
 LOOK = LOOKS[a.look]
 work = os.path.splitext(a.out)[0] + "_work"
@@ -57,16 +58,22 @@ def ss(c, frac, need):
     return round(max(0.0, min(D[c] * frac, D[c] - need - 0.2)), 2)
 B = lambda n: n * mult
 need = lambda n: n * beat + 0.3
+# Nhịp dựng THONG THẢ: mỗi cảnh tối thiểu ~2s để kịp nhìn rõ đồ, ít cảnh hơn, chuyển mềm (fade).
+# Thân video ~13-16s → tổng (cả intro) ~15-20s.
+MIN_SEG = 2.0
+def S(sec):
+    """số nhịp cho 1 cảnh dài ~sec giây (bám nhịp nhạc, không ngắn hơn MIN_SEG)"""
+    n = max(1, round(sec / beat))
+    while n * beat < MIN_SEG:
+        n += 1
+    return n
 plan = [
-    ["crop", {"c": "v1", "ss": ss("v1", .25, need(B(1))), "cx": 360, "cy": 560}, B(1), None],
-    ["crop", {"c": "v2", "ss": ss("v2", .6, need(B(1))), "cx": 360, "cy": 1000}, B(1), "cut"],
-    ["crop", {"c": "v3", "ss": ss("v3", .25, need(B(1))), "cx": 360, "cy": 760}, B(1), "cut"],
-    ["full", {"c": "v1", "ss": ss("v1", .4, need(B(3))), "mv": "out"}, B(3), "cut"],
-    ["trip", {"a": ["v1", ss("v1", .05, need(B(4)))], "b": ["v2", ss("v2", .35, need(B(4)))], "c": ["v2", ss("v2", .2, need(B(4)))]}, B(4), "fade"],
-    ["slow", {"c": "v3", "ss": ss("v3", .12, need(B(4)) * 0.7), "speed": 0.7}, B(4), "fade"],
-    ["full", {"c": "v2", "ss": ss("v2", .55, need(B(4))), "mv": "in"}, B(4), "fade"],
-    ["full", {"c": "v3", "ss": ss("v3", .45, need(B(4))), "mv": "out"}, B(4), "fade"],
-    ["full", {"c": "v1", "ss": ss("v1", .65, need(B(3))), "mv": "in"}, B(3), "fade"],
+    ["full", {"c": "v1", "ss": ss("v1", .30, need(S(2.6))), "mv": "in"}, S(2.6), None],
+    ["crop", {"c": "v2", "ss": ss("v2", .45, need(S(2.2))), "cx": 360, "cy": 900}, S(2.2), "fade"],
+    ["full", {"c": "v2", "ss": ss("v2", .10, need(S(2.4))), "mv": "out"}, S(2.4), "fade"],
+    ["slow", {"c": "v3", "ss": ss("v3", .15, need(S(2.4)) * 0.75), "speed": 0.75}, S(2.4), "fade"],
+    ["full", {"c": "v3", "ss": ss("v3", .55, need(S(2.4))), "mv": "in"}, S(2.4), "fade"],
+    ["full", {"c": "v1", "ss": ss("v1", .70, need(S(2.4))), "mv": "out"}, S(2.4), "fade"],
 ]
 intro_beats = 5 * mult
 intro_d = intro_beats * beat
@@ -93,18 +100,27 @@ if a.watermark:
     ImageDraw.Draw(wm).text((28, 150), a.watermark, font=fnt, fill=(255, 255, 255, 150))
 wm.save(wm_path)
 
+# ---- che mặt bằng đốm sáng (intro + thân)
+src_v = f"{work}/joined.mp4"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{work}/intro.mp4", "-i", f"{work}/body.mp4", "-filter_complex",
+                "[0:v][1:v]concat=n=2:v=1:a=0,fps=24[v]", "-map", "[v]", "-c:v", "libx264", "-preset", "fast", "-crf", "12",
+                "-pix_fmt", "yuv420p", src_v], check=True)
+if a.face_glow:
+    subprocess.run([py, f"{HERE}/faceglow.py", src_v, f"{work}/glow.mp4"], check=True)
+    src_v = f"{work}/glow.mp4"
+
 # ---- ảnh bìa: khung hình đầu tiên = trạng thái hoàn chỉnh của intro (polaroid + tên + mã),
 # vì TikTok/Facebook/Buffer lấy khung đầu làm ảnh hiển thị. Hiện 3 khung (~0.12s) rồi intro chạy bình thường.
 cover_t = max(0.0, intro_d - 0.2)
 cover_path = f"{work}/cover.png"
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{cover_t:.3f}", "-i", f"{work}/intro.mp4", "-frames:v", "1",
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{cover_t:.3f}", "-i", src_v, "-frames:v", "1",
                 "-vf", "scale=720:1280", cover_path], check=True)
 
 def encode(crf):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{work}/intro.mp4", "-i", f"{work}/body.mp4",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src_v,
                     "-ss", f"{start:.3f}", "-i", a.music, "-i", wm_path, "-i", cover_path, "-filter_complex",
-                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24[c0];[c0][4:v]overlay=0:0:enable='lt(t,0.12)'[c];[c][3:v]overlay=0:0,format=yuv420p[v];"
-                    f"[2:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={total-0.7:.3f}:d=0.7[a]",
+                    f"[0:v]fps=24[c0];[c0][3:v]overlay=0:0:enable='lt(t,0.12)'[c];[c][2:v]overlay=0:0,format=yuv420p[v];"
+                    f"[1:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={total-0.7:.3f}:d=0.7[a]",
                     "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
                     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)

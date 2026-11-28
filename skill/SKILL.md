@@ -15,7 +15,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 - Múi giờ: Asia/Ho_Chi_Minh (+07:00)
 
 ## Quy trình
-1. **Chuẩn bị**: `git clone --depth 1` repo; `pip install --break-system-packages -r video/requirements.txt`; kiểm tra có `ffmpeg`.
+1. **Chuẩn bị**: `git clone --depth 1` repo; `pip install --break-system-packages -r video/requirements.txt` (có OpenCV cho phần che mặt); kiểm tra có `ffmpeg`.
 2. **Đồng bộ Drive → Cloudflare** (luôn làm, kể cả khi không có video nào cần dựng):
    - Liệt kê folder con của `Tài nguyên` (`parentId = '1WwV…'` và mimeType folder), lấy `id`, `title`, `createdTime`.
    - `GET $WORKER/api/bot/products` để biết folder nào đã có mã.
@@ -35,8 +35,19 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       python3 video/make_video.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \
         --script "<câu viết tay>" --t1 "<TÊN 1>" --t2 "<tên 2>" --tag "<a · b · c>"
       ```
-      Mặc định đã đúng chuẩn: màu `B_trong_veo` (sáng, không vignette), watermark `@dieplam1403`, 720x1280 24fps, ≤20MB, khung hình đầu = ảnh bìa (polaroid + tên + mã; file `<out>_cover.png`). Không đổi các mặc định này.
-   4. **Tự kiểm tra**: trích khung ở giây 2 và giây 9, xem bằng mắt: khung 0s là ảnh bìa đầy đủ (không phải nền trống), intro có "Mã <code>" trên polaroid, phần thân sáng rõ, chữ tiếng Việt đủ dấu, không có chữ nào khác ở phần thân, watermark mờ góc trên-trái. Lỗi thì sửa rồi dựng lại.
+      Mặc định đã đúng chuẩn, không đổi các mặc định này (không dùng `--no-face-glow`):
+      - Màu `B_trong_veo`: sáng, không vignette. Watermark `@dieplam1403`. 720x1280, 24fps, ≤20MB.
+      - Khung hình đầu = ảnh bìa (polaroid + tên + mã), lưu ở file `<out>_cover.png`.
+      - **Che mặt người mẫu** bằng một đốm sáng loá trắng ấm, chỉ phủ vùng mặt, không phủ tóc/mũ (`video/faceglow.py`, model YuNet ở `video/models/`). Áp dụng cho cả intro lẫn phần thân.
+      - **Nhịp dựng thong thả**: 6 cảnh, mỗi cảnh tối thiểu 2 giây (khoảng 2,2–2,6s), vẫn khớp nhịp nhạc. Chuyển cảnh bằng fade mềm. Không có chuỗi cắt nhanh liên tiếp.
+      - Tổng độ dài **15–20 giây** (cả intro).
+   4. **Tự kiểm tra** bằng mắt: trích 1 khung/giây thành bảng (`ffmpeg -i out.mp4 -vf "fps=1,scale=240:-1,tile=6x3" -frames:v 1 sheet.png`), rồi kiểm:
+      - Khung 0s là ảnh bìa đầy đủ (không phải nền trống). Intro có "Mã <code>" trên polaroid. Chữ tiếng Việt đủ dấu.
+      - Phần thân sáng rõ, không có chữ nào khác. Watermark mờ ở góc trên-trái.
+      - Mặt người mẫu bị đốm sáng che ở mọi khung thấy mặt, tóc vẫn hiện.
+      - **Không có đốm sáng lạc chỗ** (trên tay, túi, váy ở cảnh cận).
+      - `seconds` trong JSON in ra nằm trong 15–20.
+      Có lỗi thì sửa rồi dựng lại. Nếu nhạc bị nhận sai BPM làm video quá dài hoặc quá ngắn, đổi bài khác.
    5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>.mp4`, rồi `PATCH status:"rendered", video_file_id` ngay (để lượt chạy sau không dựng lại).
    6. `PUT $WORKER/api/bot/videos/<post id>` (body = file mp4, `--data-binary`) → nhận `url` công khai tạm.
    7. Chống đăng trùng: Buffer `list_posts` các bài đã hẹn trên kênh; nếu đã có bài đúng giờ `dueAt` chứa `mã <code>` thì dùng lại id đó, không tạo mới. Gói Buffer Free giới hạn 10 bài hẹn/kênh — nếu báo vượt giới hạn thì dừng, ghi `failed` với lỗi rõ ràng.
