@@ -1,0 +1,15 @@
+name = "affiliate-video-hub"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "affiliate-video-hub"
+database_id = "00000000-0000-0000-0000-000000000000" # CI thay bằng id thật
+migrations_dir = "migrations"
+
+[vars]
+# Điền sau khi bật Cloudflare Access cho trang quản lý (xem README)
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""

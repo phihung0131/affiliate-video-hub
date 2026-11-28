@@ -1,0 +1,14 @@
+{
+  "name": "affiliate-video-hub",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 migrations apply affiliate-video-hub --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.0"
+  },
+  "private": true,
+  "type": "module"
+}
