@@ -23,7 +23,7 @@ async function getSettings(db) {
     videos_per_day: Number(s.videos_per_day ?? 1),
     post_times: JSON.parse(s.post_times ?? '["19:30"]'),
     timezone: s.timezone ?? 'Asia/Ho_Chi_Minh',
-    platforms: JSON.parse(s.platforms ?? '["tiktok","facebook"]'),
+    platforms: JSON.parse(s.platforms ?? '["tiktok","facebook","threads"]'),
     paused: s.paused === '1',
   };
 }
@@ -38,7 +38,7 @@ async function putSettings(db, input) {
   }
   if (input.post_times !== undefined) next.post_times = normalizeTimes(input.post_times);
   if (input.platforms !== undefined) {
-    const p = [...new Set(input.platforms)].filter((x) => ['tiktok', 'facebook'].includes(x));
+    const p = [...new Set(input.platforms)].filter((x) => ['tiktok', 'facebook', 'threads'].includes(x));
     next.platforms = p;
   }
   if (input.paused !== undefined) next.paused = !!input.paused;
@@ -164,7 +164,7 @@ async function updatePost(db, id, input) {
   if (!post) throw new HttpError('Không có lượt đăng', 404);
   if (input.status !== undefined && !POST_STATUSES.includes(input.status)) throw new HttpError('status không hợp lệ');
   const fields = [], vals = [];
-  for (const k of ['status', 'caption', 'video_file_id', 'tiktok_ref', 'facebook_ref', 'error']) {
+  for (const k of ['status', 'caption', 'video_file_id', 'tiktok_ref', 'facebook_ref', 'threads_ref', 'error']) {
     if (input[k] !== undefined) { fields.push(`${k}=?`); vals.push(input[k] === null ? null : String(input[k]).slice(0, 4000)); }
   }
   if (!fields.length) throw new HttpError('Không có gì để cập nhật');

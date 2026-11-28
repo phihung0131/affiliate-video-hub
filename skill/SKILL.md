@@ -11,7 +11,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 - Repo (public): `https://github.com/phihung0131/affiliate-video-hub` (code dựng video ở `video/`)
 - API: `$WORKER` = URL Worker (được ghi trong prompt lịch chạy), header `Authorization: Bearer $BOT_KEY`
 - Drive: thư mục sản phẩm `Tài nguyên` = `1WwVKHXs1vzBZUBRKdzBOrKzWTlXnDmZt`; nhạc `Nhạc nền` = `13jxDIm6ijvlG5OsqoUtCWOWnuPYRyPjW`; video đã làm lưu vào folder `Video đã làm` trong thư mục gốc `1QRXaXluGn7iAVVRSHybHWACTDF3ghnV_` (tạo nếu chưa có)
-- Buffer: organization `69f9e4ce3d97943c0b490d45`; TikTok `6b085e8c8541f09ecbb20614`; Facebook Page `6b085eeb8541f09ecbb20a01`
+- Buffer: organization `69f9e4ce3d97943c0b490d45`; TikTok `6b085e8c8541f09ecbb20614`; Facebook Page `6b085eeb8541f09ecbb20a01`; Threads `6b0861828541f09ecbb22326`
 - Múi giờ: Asia/Ho_Chi_Minh (+07:00)
 
 ## Quy trình
@@ -41,6 +41,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       - **Che mặt người mẫu** bằng một đốm sáng loá trắng ấm, chỉ phủ vùng mặt, không phủ tóc/mũ (`video/faceglow.py`, model YuNet ở `video/models/`). Áp dụng cho cả intro lẫn phần thân.
       - **Nhịp dựng thong thả**: 6 cảnh, mỗi cảnh tối thiểu 2 giây (khoảng 2,2–2,6s), vẫn khớp nhịp nhạc. Chuyển cảnh bằng fade mềm. Không có chuỗi cắt nhanh liên tiếp.
       - Tổng độ dài **15–20 giây** (cả intro).
+      - Tự cắt 4 ảnh cho Threads từ video đã che mặt (`<out>_shot1..4.jpg`, đường dẫn trong `shots` của JSON in ra).
    4. **Tự kiểm tra** bằng mắt: trích 1 khung/giây thành bảng (`ffmpeg -i out.mp4 -vf "fps=1,scale=240:-1,tile=6x3" -frames:v 1 sheet.png`), rồi kiểm:
       - Khung 0s là ảnh bìa đầy đủ (không phải nền trống). Intro có "Mã <code>" trên polaroid. Chữ tiếng Việt đủ dấu.
       - Phần thân sáng rõ, không có chữ nào khác. Watermark mờ ở góc trên-trái.
@@ -54,8 +55,13 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]` (ảnh bìa ở khung đầu):
       - TikTok: `channelId` TikTok, `text` = caption.
       - Facebook: `channelId` Facebook, `metadata.facebook.type = "reel"`, `text` = caption.
-      Chỉ đăng lên nền tảng có trong `settings.platforms`. Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
-   8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
+      - **Threads** (`channelId` Threads): **không đăng video**, đăng 4 ảnh shot ở trên.
+        - Upload từng ảnh: `PUT $WORKER/api/bot/videos/<post id>?type=jpg` (body = file jpg) → nhận `url` dạng `/v/<key>.jpg`.
+        - `create_post` với `text` = câu hook (xem "Bài Threads"), `assets` = 4 ảnh (`{image:{url, metadata:{altText}}}`).
+        - `metadata.threads = {type:"post", thread:[{text: hook, assets: 4 ảnh}, {text: reply, metadata:{threads:{linkAttachment:{url:"$WORKER/go?code=<code>"}}}}]}`. Link chỉ để ở reply, không để ở bài chính.
+        - Giờ đăng: `<day>T21:00:00+07:00` (sau video 19:30). Chống trùng: `list_posts` kênh Threads, đã có bài đúng giờ chứa link `go?code=<code>` thì dùng lại.
+      Chỉ đăng lên nền tảng có trong `settings.platforms` (`tiktok`, `facebook`, `threads`). Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
+   8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, threads_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.
@@ -79,5 +85,16 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
   #dieplam1403 #outfit #damdutiec #damto #nangtho
   ```
 
+## Bài Threads (gen Z, KHÔNG quảng cáo)
+- Bài chính: 1–2 câu **gây tranh luận vui / hot take / câu hỏi chia phe** để kéo comment. Giọng gen Z, xưng "tui", gọi "bà/mấy bà". Ví dụ mở đầu: "Hot take:", "Unpopular opinion:", "Hỏi thật:", "chia 2 phe…", "comment số 1 hay 2".
+- Cấm trong bài chính: mã, link, giá, "mua ngay", "giảm giá", hashtag, lời khen sản phẩm kiểu quảng cáo. Không bịa chuyện người thật, không bịa review khách hàng.
+- Reply (thread item 2): ngắn, nối tiếp câu chuyện + mã, ví dụ "mã 0004 cho phe muốn cả hai 👇", kèm `linkAttachment` `$WORKER/go?code=<code>`.
+- Mỗi bài một kiểu hook khác nhau, không lặp lại câu mở đầu trong cùng tuần.
+- Ví dụ:
+  ```
+  Bài chính: Mùa lạnh chia 2 phe: phe mặc ấm và phe mặc đẹp 🥶✨ Cái áo phao này sinh ra để giải tán cuộc chiến đó. Bà thuộc phe nào, comment số 1 hay 2
+  Reply: mã 0004 cho phe muốn cả hai 👇
+  ```
+
 ## Báo cáo cuối lượt
-Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), bảng 7 ngày: ngày → mã → giờ → trạng thái (mới hẹn / đã có sẵn / lỗi).
+Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), bảng 7 ngày: ngày → mã → giờ (video / Threads) → trạng thái (mới hẹn / đã có sẵn / lỗi).
