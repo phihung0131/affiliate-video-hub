@@ -30,6 +30,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 5. **Với mỗi item cần làm** (theo thứ tự ngày rồi `slot`):
    1. Tải `<folder>_v1/_v2/_v3.mp4` và `<folder>.jpg` (ảnh sản phẩm, không phải `_img.jpg`) bằng Drive `download_file_content`; file được lưu xuống đĩa, chép vào `/tmp/p<code>/` với đúng tên gốc.
    2. Chọn nhạc trong `Nhạc nền`: **bốc ngẫu nhiên trong các bài V-pop hot** (file tên ca sĩ/bài hát, chủ nhân tự cập nhật hằng tháng), mỗi video trong cùng lượt chạy một bài khác nhau nếu đủ bài. Nếu thư mục không có bài V-pop nào thì dùng bộ nhạc nền đánh số 01–30 (01–10 nhẹ/dễ thương, 11–21 tươi sáng, 22–30 groove). `make_video.py` tự bắt đoạn điệp khúc/cao trào (cửa sổ năng lượng cao nhất, 15–90% bài), không cần chọn tay.
+      - Khi ghi đè video đã hẹn trên Buffer: tải lên **link mới** (PUT không kèm `?key=`) rồi `edit_post` gắn link mới, vì Buffer lưu tạm file theo URL; ghi đè cùng link sẽ không đổi video.
    3. Dựng:
       ```
       python3 video/make_video.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \
