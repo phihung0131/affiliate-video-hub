@@ -252,9 +252,20 @@ async function route(request, env) {
   if (path === '/api/health') return json({ ok: true });
   let vm;
   if ((m === 'GET' || m === 'HEAD') && (vm = path.match(/^\/v\/([a-z0-9-]{6,64})\.mp4$/))) {
-    const obj = await env.VIDEOS.getWithMetadata(vm[1], { type: 'stream' });
+    // Hỗ trợ Range (206) — trình phát video trên iPhone/Safari và nhiều nền tảng bắt buộc phải có.
+    const obj = await env.VIDEOS.getWithMetadata(vm[1], { type: 'arrayBuffer' });
     if (!obj.value) return err('Not found', 404);
-    return new Response(m === 'HEAD' ? null : obj.value, { headers: { 'content-type': 'video/mp4', 'cache-control': 'public, max-age=3600', ...(obj.metadata?.size ? { 'content-length': String(obj.metadata.size) } : {}) } });
+    const buf = obj.value, size = buf.byteLength;
+    const base = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=3600' };
+    const rm = (request.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/);
+    if (rm && (rm[1] !== '' || rm[2] !== '')) {
+      let start, end;
+      if (rm[1] === '') { start = Math.max(0, size - parseInt(rm[2], 10)); end = size - 1; }
+      else { start = parseInt(rm[1], 10); end = rm[2] === '' ? size - 1 : Math.min(parseInt(rm[2], 10), size - 1); }
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${size}` } });
+      return new Response(m === 'HEAD' ? null : buf.slice(start, end + 1), { status: 206, headers: { ...base, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) } });
+    }
+    return new Response(m === 'HEAD' ? null : buf, { headers: { ...base, 'content-length': String(size) } });
   }
 
   // Bot (lịch chạy Claude hằng ngày)
