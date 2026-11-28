@@ -29,7 +29,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
    - Chạy nhiều lần trong tuần không tạo trùng: luôn dựa vào trạng thái trên server.
 5. **Với mỗi item cần làm** (theo thứ tự ngày rồi `slot`):
    1. Tải `<folder>_v1/_v2/_v3.mp4` và `<folder>.jpg` (ảnh sản phẩm, không phải `_img.jpg`) bằng Drive `download_file_content`; file được lưu xuống đĩa, chép vào `/tmp/p<code>/` với đúng tên gốc.
-   2. Chọn nhạc trong `Nhạc nền`: ưu tiên bài chưa dùng gần đây (xem caption các post cũ trong `GET /api/bot/queue?day=…` hoặc nhớ trong lượt chạy), hợp vibe sản phẩm: 01–10 nhẹ/dễ thương (váy, đầm bánh bèo), 11–21 tươi sáng (đồ đi chơi, đi biển), 22–30 groove (đồ cá tính, streetwear).
+   2. Chọn nhạc trong `Nhạc nền`: **bốc ngẫu nhiên trong các bài V-pop hot** (file tên ca sĩ/bài hát, chủ nhân tự cập nhật hằng tháng), mỗi video trong cùng lượt chạy một bài khác nhau nếu đủ bài. Nếu thư mục không có bài V-pop nào thì dùng bộ nhạc nền đánh số 01–30 (01–10 nhẹ/dễ thương, 11–21 tươi sáng, 22–30 groove). `make_video.py` tự bắt đoạn điệp khúc/cao trào (cửa sổ năng lượng cao nhất, 15–90% bài), không cần chọn tay.
    3. Dựng:
       ```
       python3 video/make_video.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \

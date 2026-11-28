@@ -81,6 +81,22 @@ intro_beats = 5 * mult
 intro_d = intro_beats * beat
 body_d = sum(p[2] for p in plan) * beat
 total = intro_d + body_d
+# Ưu tiên đoạn điệp khúc/cao trào: cửa sổ dài `total` có năng lượng (RMS) trung bình cao nhất,
+# bắt đầu đúng nhịp, nằm trong 15%–90% bài (tránh intro/outro). Nhạc nền ngắn/đều thì gần như không đổi.
+if music_len > total * 2.5:
+    cs = np.concatenate([[0.0], np.cumsum(rms)])
+    fps_r = len(rms) / music_len
+    wlen = max(1, int(total * fps_r))
+    best, best_e = None, -1.0
+    for b in beats:
+        if b < music_len * 0.15 or b + total > music_len * 0.90:
+            continue
+        i0 = int(b * fps_r)
+        e = (cs[min(len(rms), i0 + wlen)] - cs[i0]) / wlen
+        if e > best_e:
+            best, best_e = float(b), e
+    if best is not None:
+        start = best
 if start + total > music_len:                 # nhạc không đủ dài → lùi điểm bắt đầu
     start = max(0.0, music_len - total - 0.05)
 json.dump({"clips": clips, "bpm": bpm, "look": LOOK, "plan": plan}, open(f"{work}/plan.json", "w"), indent=1)
