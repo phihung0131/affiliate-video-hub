@@ -56,7 +56,7 @@ for k in range(1, len(segs)):
     fc.append(f"{prev}[{k}:v]xfade=transition=fade:duration={t:.4f}:offset={acc:.4f}[x{k}]")
     prev = f"[x{k}]"
 total = acc + durs[-1]
-fc.append(f"{prev}{LOOK},unsharp=5:5:0.45:5:5:0,vignette=angle=PI/6,format=yuv420p[v]")
+fc.append(f"{prev}{LOOK},eq=brightness=0.02:gamma=1.04,unsharp=5:5:0.45:5:5:0,format=yuv420p[v]")
 subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(fc), "-map", "[v]",
                 "-t", f"{total:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-r", str(FPS), OUT],
                check=True)

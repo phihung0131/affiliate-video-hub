@@ -93,17 +93,26 @@ if a.watermark:
     ImageDraw.Draw(wm).text((28, 150), a.watermark, font=fnt, fill=(255, 255, 255, 150))
 wm.save(wm_path)
 
+# ---- ảnh bìa: khung hình đầu tiên = trạng thái hoàn chỉnh của intro (polaroid + tên + mã),
+# vì TikTok/Facebook/Buffer lấy khung đầu làm ảnh hiển thị. Hiện 3 khung (~0.12s) rồi intro chạy bình thường.
+cover_t = max(0.0, intro_d - 0.2)
+cover_path = f"{work}/cover.png"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{cover_t:.3f}", "-i", f"{work}/intro.mp4", "-frames:v", "1",
+                "-vf", "scale=720:1280", cover_path], check=True)
+
 def encode(crf):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{work}/intro.mp4", "-i", f"{work}/body.mp4",
-                    "-ss", f"{start:.3f}", "-i", a.music, "-i", wm_path, "-filter_complex",
-                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24[c];[c][3:v]overlay=0:0,format=yuv420p[v];"
+                    "-ss", f"{start:.3f}", "-i", a.music, "-i", wm_path, "-i", cover_path, "-filter_complex",
+                    f"[0:v][1:v]concat=n=2:v=1:a=0,fps=24[c0];[c0][4:v]overlay=0:0:enable='lt(t,0.12)'[c];[c][3:v]overlay=0:0,format=yuv420p[v];"
                     f"[2:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={total-0.7:.3f}:d=0.7[a]",
                     "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                     "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{total:.3f}", a.out], check=True)
 crf = 18
 encode(crf)
 while os.path.getsize(a.out) > a.max_mb * 1e6 and crf < 28:
     crf += 2
     encode(crf)
-print(json.dumps({"out": a.out, "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2),
+import shutil; shutil.copy(cover_path, os.path.splitext(a.out)[0] + "_cover.png")
+print(json.dumps({"out": a.out, "cover": os.path.splitext(a.out)[0] + "_cover.png", "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2),
                   "mb": round(os.path.getsize(a.out) / 1e6, 2), "crf": crf}, ensure_ascii=False))

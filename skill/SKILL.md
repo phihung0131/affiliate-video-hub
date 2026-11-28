@@ -35,12 +35,12 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       python3 video/make_video.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \
         --script "<câu viết tay>" --t1 "<TÊN 1>" --t2 "<tên 2>" --tag "<a · b · c>"
       ```
-      Mặc định đã đúng chuẩn: màu `B_trong_veo`, watermark `@dieplam1403`, 720x1280 24fps, ≤20MB. Không đổi các mặc định này.
-   4. **Tự kiểm tra**: trích khung ở giây 2 và giây 9, xem bằng mắt: intro có "Mã <code>" trên polaroid, chữ tiếng Việt đủ dấu, không có chữ nào khác ở phần thân, watermark mờ góc trên-trái. Lỗi thì sửa rồi dựng lại.
+      Mặc định đã đúng chuẩn: màu `B_trong_veo` (sáng, không vignette), watermark `@dieplam1403`, 720x1280 24fps, ≤20MB, khung hình đầu = ảnh bìa (polaroid + tên + mã; file `<out>_cover.png`). Không đổi các mặc định này.
+   4. **Tự kiểm tra**: trích khung ở giây 2 và giây 9, xem bằng mắt: khung 0s là ảnh bìa đầy đủ (không phải nền trống), intro có "Mã <code>" trên polaroid, phần thân sáng rõ, chữ tiếng Việt đủ dấu, không có chữ nào khác ở phần thân, watermark mờ góc trên-trái. Lỗi thì sửa rồi dựng lại.
    5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>.mp4`, rồi `PATCH status:"rendered", video_file_id` ngay (để lượt chạy sau không dựng lại).
    6. `PUT $WORKER/api/bot/videos/<post id>` (body = file mp4, `--data-binary`) → nhận `url` công khai tạm.
    7. Chống đăng trùng: Buffer `list_posts` các bài đã hẹn trên kênh; nếu đã có bài đúng giờ `dueAt` chứa `mã <code>` thì dùng lại id đó, không tạo mới. Gói Buffer Free giới hạn 10 bài hẹn/kênh — nếu báo vượt giới hạn thì dừng, ghi `failed` với lỗi rõ ràng.
-      Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url}}]`:
+      Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]` (ảnh bìa ở khung đầu):
       - TikTok: `channelId` TikTok, `text` = caption.
       - Facebook: `channelId` Facebook, `metadata.facebook.type = "reel"`, `text` = caption.
       Chỉ đăng lên nền tảng có trong `settings.platforms`. Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
