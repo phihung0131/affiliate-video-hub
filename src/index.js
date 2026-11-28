@@ -280,10 +280,12 @@ async function route(request, env) {
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/products\/(\d{4})$/))) return json(await patchProduct(db, mm[1], await body(request)));
     if (m === 'PUT' && (mm = sub.match(/^\/videos\/(\d+)$/))) {
-      // video đã dựng → lưu tạm 3 ngày để Buffer tải về; trả link công khai khó đoán
+      // video đã dựng → lưu tạm 10 ngày để Buffer tải về; trả link công khai khó đoán
       const buf = await request.arrayBuffer();
       if (buf.byteLength < 1000 || buf.byteLength > 25 * 1024 * 1024) throw new HttpError('Video phải nhỏ hơn 25MB');
-      const key = `p${mm[1]}-${crypto.randomUUID().slice(0, 12)}`;
+      // ?key=p<id>-xxxx: ghi đè video đã có (link trong Buffer giữ nguyên) — chỉ cho key cùng lượt đăng
+      const want = url.searchParams.get('key') || '';
+      const key = new RegExp(`^p${mm[1]}-[a-z0-9-]{6,40}$`).test(want) ? want : `p${mm[1]}-${crypto.randomUUID().slice(0, 12)}`;
       await env.VIDEOS.put(key, buf, { expirationTtl: 10 * 86400, metadata: { size: buf.byteLength } });
       return json({ url: `${url.origin}/v/${key}.mp4`, key, bytes: buf.byteLength });
     }
