@@ -94,6 +94,20 @@ async function patchProduct(db, code, input) {
   for (const k of ['name', 'link', 'name_raw']) if (input[k] !== undefined) { fields.push(`${k}=?`); vals.push(input[k] === null ? null : String(input[k]).slice(0, 500)); }
   if (input.enabled !== undefined) { fields.push('enabled=?'); vals.push(input.enabled ? 1 : 0); }
   if (input.link && !/^https:\/\//.test(input.link)) throw new HttpError('link phải bắt đầu bằng https://');
+  // dời lịch: đổi ngày/giờ (giữ UNIQUE(day, slot))
+  if (input.day !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.day))) throw new HttpError('day phải dạng YYYY-MM-DD');
+    fields.push('day=?'); vals.push(String(input.day));
+  }
+  if (input.slot !== undefined) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.slot))) throw new HttpError('slot phải dạng HH:MM');
+    fields.push('slot=?'); vals.push(String(input.slot));
+  }
+  if (input.day !== undefined || input.slot !== undefined) {
+    const d = input.day ?? post.day, sl = input.slot ?? post.slot;
+    const clash = await db.prepare('SELECT id FROM posts WHERE day=? AND slot=? AND id<>?').bind(d, sl, id).first();
+    if (clash) throw new HttpError(`Đã có bài #${clash.id} lúc ${d} ${sl}`, 409);
+  }
   if (!fields.length) throw new HttpError('Không có gì để cập nhật');
   fields.push('updated_at=?'); vals.push(now());
   await db.prepare(`UPDATE products SET ${fields.join(',')} WHERE code=?`).bind(...vals, code).run();
@@ -217,6 +231,20 @@ async function updatePost(db, id, input) {
   const fields = [], vals = [];
   for (const k of ['status', 'caption', 'video_file_id', 'tiktok_ref', 'facebook_ref', 'threads_ref', 'error']) {
     if (input[k] !== undefined) { fields.push(`${k}=?`); vals.push(input[k] === null ? null : String(input[k]).slice(0, 4000)); }
+  }
+  // dời lịch: đổi ngày/giờ (giữ UNIQUE(day, slot))
+  if (input.day !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.day))) throw new HttpError('day phải dạng YYYY-MM-DD');
+    fields.push('day=?'); vals.push(String(input.day));
+  }
+  if (input.slot !== undefined) {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.slot))) throw new HttpError('slot phải dạng HH:MM');
+    fields.push('slot=?'); vals.push(String(input.slot));
+  }
+  if (input.day !== undefined || input.slot !== undefined) {
+    const d = input.day ?? post.day, sl = input.slot ?? post.slot;
+    const clash = await db.prepare('SELECT id FROM posts WHERE day=? AND slot=? AND id<>?').bind(d, sl, id).first();
+    if (clash) throw new HttpError(`Đã có bài #${clash.id} lúc ${d} ${sl}`, 409);
   }
   if (!fields.length) throw new HttpError('Không có gì để cập nhật');
   fields.push('updated_at=?'); vals.push(now());
