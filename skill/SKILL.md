@@ -1,6 +1,6 @@
 ---
 name: affiliate-daily-video
-description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng ngày (lấp đầy 10 bài sắp đăng, 3 bài/ngày), khi chạy thủ công, hoặc khi cần làm video cho một mã sản phẩm.
+description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels + Threads) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng ngày (lấp đầy 10 bài sắp đăng, 3 bài/ngày), khi chạy thủ công, hoặc khi cần làm video cho một mã sản phẩm.
 ---
 
 # Video affiliate — lấp đầy 10 slot Buffer, 3 bài/ngày — @dieplam1403
