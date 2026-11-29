@@ -159,7 +159,7 @@ async function fillQueue(db, target = 10) {
   target = Math.min(Math.max(parseInt(target, 10) || 10, 0), 30);
   const { day: today, min: nowMin } = nowIn(s.timezone);
   const isPast = (r, lead = 0) => r.day < today || (r.day === today && windowMinutes(r.slot) < nowMin + lead);
-  const { results: open } = await db.prepare("SELECT id, day, slot, code, status FROM posts WHERE status IN ('planned','rendered','scheduled') AND day>=?").bind(addDays(today, -2)).all();
+  const { results: open } = await db.prepare("SELECT id, day, slot, code, status FROM posts WHERE status IN ('planned','rendered','scheduled','failed') AND day>=?").bind(addDays(today, -2)).all();
   const stale = open.filter((r) => r.status !== 'scheduled' && isPast(r));
   if (stale.length) await db.batch(stale.map((r) => db.prepare("UPDATE posts SET status='skipped', error='Quá giờ đăng mà chưa hẹn được', updated_at=? WHERE id=?").bind(now(), r.id)));
   const pending = open.filter((r) => !isPast(r));
@@ -187,7 +187,7 @@ async function fillQueue(db, target = 10) {
   }
   const { results: items } = await db.prepare(
     `SELECT p.*, pr.folder_id, pr.folder_name, pr.name, pr.name_raw, pr.link FROM posts p JOIN products pr ON pr.code=p.code
-     WHERE p.status IN ('planned','rendered','scheduled') AND p.day>=? ORDER BY p.day, p.slot`).bind(today).all();
+     WHERE p.status IN ('planned','rendered','scheduled','failed') AND p.day>=? ORDER BY p.day, p.slot`).bind(today).all();
   const upcoming = items.filter((r) => !isPast(r));
   return { now: { day: today, time: windowFromMin(nowMin) }, target, pending: upcoming.length, created, stale_skipped: stale.length,
     todo: upcoming.filter((r) => r.status !== 'scheduled'), scheduled: upcoming.filter((r) => r.status === 'scheduled'), settings: s };
