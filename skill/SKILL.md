@@ -93,7 +93,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 - Cấm trong bài chính: mã, link, giá, "mua ngay", "giảm giá", hashtag, lời khen sản phẩm kiểu quảng cáo. Không bịa chuyện người thật, không bịa review khách hàng.
 - Reply (thread item 2): ngắn, nối tiếp câu chuyện + mã, ví dụ "mã 0004 cho phe muốn cả hai 👇", kèm `linkAttachment` = **link Shopee trực tiếp** của sản phẩm (trường `link` trong `GET $WORKER/api/bot/products`).
 - **Topic** (`metadata.threads.topic`): bắt buộc, 1 topic ngắn tiếng Việt khớp với câu hook để bài vào đúng cộng đồng, vd "Đi biển", "Mùa đông", "Đám cưới", "Bánh bèo", "OOTD", "Thời trang". Không ghi tên shop hay mã.
-- Mỗi bài một kiểu hook khác nhau, không lặp lại câu mở đầu trong cùng tuần.
+- Mỗi bài một kiểu hook khác nhau, không lặp lại câu mở đầu của 10 bài gần nhất.
 - Ví dụ:
   ```
   Bài chính: Mùa lạnh chia 2 phe: phe mặc ấm và phe mặc đẹp 🥶✨ Cái áo phao này sinh ra để giải tán cuộc chiến đó. Bà thuộc phe nào, comment số 1 hay 2
