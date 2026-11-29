@@ -129,11 +129,11 @@ function render(){
   if(tab=='searches'){ v.innerHTML='<div id="dash">Đang tải thống kê…</div>'; loadStats(); }
   if(tab=='settings'){
     v.innerHTML='<div class="card"><label>Số video mỗi ngày</label><input id="vpd" type="number" min="0" max="10" value="'+s.videos_per_day+'">'+
-    '<label>Giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam)</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
+    '<label>Khung giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam). Ví dụ 07:00-08:00 = đăng ngẫu nhiên trong khung; 19:30 = giờ cố định</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
     '<label>Nền tảng</label><div class="row"><label style="margin:0"><input type="checkbox" id="ptt" '+(s.platforms.indexOf('tiktok')>=0?'checked':'')+'> TikTok</label><label style="margin:0"><input type="checkbox" id="pfb" '+(s.platforms.indexOf('facebook')>=0?'checked':'')+'> Facebook Reels</label><label style="margin:0"><input type="checkbox" id="pth" '+(s.platforms.indexOf('threads')>=0?'checked':'')+'> Threads (ảnh)</label></div>'+
     '<label>Tạm dừng</label><label style="margin:0;font-weight:400"><input type="checkbox" id="pause" '+(s.paused?'checked':'')+'> Tạm dừng làm và đăng video</label>'+
     '<p><button class="act" onclick="saveSettings()">Lưu cài đặt</button></p><hr style="border:0;border-top:1px solid #f3e6e9;margin:18px 0"><b>Đổi mật khẩu</b><label>Mật khẩu hiện tại</label><input id="pw0" type="password" style="width:100%"><label>Mật khẩu mới (≥ 10 ký tự)</label><input id="pw1" type="password" style="width:100%"><p><button class="act" onclick="changePw()">Đổi mật khẩu</button></p>'+
-    '<p class="mute">Lịch Claude chạy lúc 0h mỗi ngày: đồng bộ folder mới trên Drive, chọn video (ưu tiên sản phẩm chưa đăng), dựng video và hẹn đăng theo các giờ trên.</p></div>';
+    '<p class="mute">Claude chạy mỗi ngày: đồng bộ folder mới trên Drive, lấp đầy 10 bài sắp đăng (ưu tiên sản phẩm chưa đăng, hết thì quay vòng mã đăng lâu nhất), dựng video và hẹn đăng trong các khung giờ trên.</p></div>';
   }
 }
 var period='week',PL={day:'Hôm nay',week:'7 ngày',month:'30 ngày'},PREV={day:'so với hôm qua',week:'so với 7 ngày trước'};

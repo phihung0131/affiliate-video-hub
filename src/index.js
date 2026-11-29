@@ -1,4 +1,4 @@
-import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince } from './logic.js';
+import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince, randomTimeIn, windowIndexOf } from './logic.js';
 import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
 import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
@@ -21,7 +21,7 @@ async function getSettings(db) {
   const s = Object.fromEntries(results.map((r) => [r.key, r.value]));
   return {
     videos_per_day: Number(s.videos_per_day ?? 1),
-    post_times: JSON.parse(s.post_times ?? '["19:30"]'),
+    post_times: JSON.parse(s.post_times ?? '["07:00-08:00","12:00-13:00","19:00-21:00"]'),
     timezone: s.timezone ?? 'Asia/Ho_Chi_Minh',
     platforms: JSON.parse(s.platforms ?? '["tiktok","facebook","threads"]'),
     paused: s.paused === '1',
@@ -143,6 +143,57 @@ async function getQueue(db, day, { create = true } = {}) {
   }
   return { day, settings: s, items: results };
 }
+
+// Giờ hiện tại theo múi giờ cài đặt → { day: 'YYYY-MM-DD', min: phút trong ngày }
+function nowIn(tz, d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
+}
+const LEAD_MIN = 60; // bài mới phải cách giờ chạy ≥ 60 phút (đủ thời gian dựng + hẹn)
+
+// Lấp đầy hàng chờ tới `target` bài sắp đăng (mặc định 10 = số slot hẹn tối đa của Buffer gói free / kênh).
+// Bài nằm trong các khung giờ cài đặt, mỗi khung 1 bài/ngày, giờ ngẫu nhiên trong khung. Idempotent:
+// gọi lại khi đã đủ thì không tạo thêm. Bài planned/rendered đã quá giờ mà chưa hẹn được → skipped.
+async function fillQueue(db, target = 10) {
+  const s = await getSettings(db);
+  target = Math.min(Math.max(parseInt(target, 10) || 10, 0), 30);
+  const { day: today, min: nowMin } = nowIn(s.timezone);
+  const isPast = (r, lead = 0) => r.day < today || (r.day === today && windowMinutes(r.slot) < nowMin + lead);
+  const { results: open } = await db.prepare("SELECT id, day, slot, code, status FROM posts WHERE status IN ('planned','rendered','scheduled') AND day>=?").bind(addDays(today, -2)).all();
+  const stale = open.filter((r) => r.status !== 'scheduled' && isPast(r));
+  if (stale.length) await db.batch(stale.map((r) => db.prepare("UPDATE posts SET status='skipped', error='Quá giờ đăng mà chưa hẹn được', updated_at=? WHERE id=?").bind(now(), r.id)));
+  const pending = open.filter((r) => !isPast(r));
+  let need = s.paused ? 0 : target - pending.length;
+  const created = [];
+  if (need > 0 && s.post_times.length) {
+    const products = await listProducts(db);
+    const exclude = await pendingCodes(db, '');
+    for (let i = 0; i < 21 && need > 0; i++) {
+      const day = addDays(today, i);
+      const { results: onDay } = await db.prepare("SELECT slot FROM posts WHERE day=? AND status<>'skipped'").bind(day).all();
+      const used = new Set(onDay.map((r) => windowIndexOf(r.slot, s.post_times)));
+      for (let w = 0; w < s.post_times.length && need > 0; w++) {
+        if (used.has(w)) continue;
+        const slot = randomTimeIn(s.post_times[w], i === 0 ? nowMin + LEAD_MIN : 0);
+        if (!slot) continue; // khung hôm nay đã qua
+        const [pick] = pickProducts(products, 1, exclude);
+        if (!pick) { need = 0; break; } // hết sản phẩm khả dụng
+        exclude.add(pick.code);
+        await db.prepare('INSERT OR IGNORE INTO posts(day, slot, code) VALUES (?,?,?)').bind(day, slot, pick.code).run();
+        created.push({ day, slot, code: pick.code });
+        need--;
+      }
+    }
+  }
+  const { results: items } = await db.prepare(
+    `SELECT p.*, pr.folder_id, pr.folder_name, pr.name, pr.name_raw, pr.link FROM posts p JOIN products pr ON pr.code=p.code
+     WHERE p.status IN ('planned','rendered','scheduled') AND p.day>=? ORDER BY p.day, p.slot`).bind(today).all();
+  const upcoming = items.filter((r) => !isPast(r));
+  return { now: { day: today, time: windowFromMin(nowMin) }, target, pending: upcoming.length, created, stale_skipped: stale.length,
+    todo: upcoming.filter((r) => r.status !== 'scheduled'), scheduled: upcoming.filter((r) => r.status === 'scheduled'), settings: s };
+}
+const windowMinutes = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
+const windowFromMin = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 
 async function replan(db, day) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '')) throw new HttpError('day phải dạng YYYY-MM-DD');
@@ -349,6 +400,7 @@ async function route(request, env) {
     const sub = path.slice('/api/bot'.length);
     if (m === 'POST' && sub === '/sync') return json(await syncFolders(db, (await body(request)).folders));
     if (m === 'GET' && sub === '/week') return json(await getWeek(db, url.searchParams.get('start'), url.searchParams.get('days'), url.searchParams.get('create') !== '0'));
+    if (m === 'GET' && sub === '/fill') return json(await fillQueue(db, url.searchParams.get('target') ?? 10));
     if (m === 'GET' && sub === '/queue') return json(await getQueue(db, url.searchParams.get('day')));
     if (m === 'GET' && sub === '/products') return json(await listProducts(db));
     let mm;

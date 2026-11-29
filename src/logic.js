@@ -53,24 +53,52 @@ export function todayIn(tz, now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
-/** Chuẩn hoá danh sách giờ đăng: "HH:MM", bỏ trùng, sắp tăng dần */
-export function normalizeTimes(times) {
-  if (!Array.isArray(times)) throw new Error('post_times phải là mảng');
-  const ok = times.map((t) => String(t).trim()).filter((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t));
-  if (ok.length !== times.length) throw new Error('Giờ đăng phải dạng HH:MM');
-  return [...new Set(ok)].sort();
+// Giờ đăng: mỗi mục là giờ cố định "HH:MM" hoặc khung giờ "HH:MM-HH:MM" (đăng ngẫu nhiên trong khung).
+const HM = '([01]\\d|2[0-3]):[0-5]\\d';
+const TIME_RE = new RegExp(`^${HM}(-${HM})?$`);
+export const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+export const fromMin = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+/** Khung giờ → [phút bắt đầu, phút kết thúc] (giờ cố định thì 2 đầu bằng nhau) */
+export function windowOf(item) {
+  const [a, b] = item.split('-');
+  return [toMin(a), toMin(b || a)];
 }
 
-/** Ghép giờ đăng cho n video: dùng post_times theo thứ tự, thiếu thì lặp giờ cuối +30 phút */
-export function slotsFor(n, times) {
+/** Chuẩn hoá danh sách giờ đăng: "HH:MM" hoặc "HH:MM-HH:MM", bỏ trùng, sắp theo giờ bắt đầu */
+export function normalizeTimes(times) {
+  if (!Array.isArray(times)) throw new Error('post_times phải là mảng');
+  const ok = times.map((t) => String(t).replace(/\s+/g, '').replace(/[–—]/g, '-')).filter((t) => TIME_RE.test(t));
+  if (ok.length !== times.length) throw new Error('Giờ đăng phải dạng HH:MM hoặc khung HH:MM-HH:MM');
+  for (const t of ok) { const [x, y] = windowOf(t); if (y < x) throw new Error(`Khung giờ ${t} kết thúc trước khi bắt đầu`); }
+  return [...new Set(ok)].sort((a, b) => windowOf(a)[0] - windowOf(b)[0]);
+}
+
+/** Chọn 1 giờ ngẫu nhiên trong khung (làm tròn 5 phút), không sớm hơn minStart (phút). null nếu khung đã qua. */
+export function randomTimeIn(item, minStart = 0, rand = Math.random) {
+  let [a, b] = windowOf(item);
+  a = Math.max(a, Math.ceil(minStart / 5) * 5);
+  if (a > b) return null;
+  const steps = Math.floor((b - a) / 5);
+  return fromMin(a + 5 * Math.floor(rand() * (steps + 1)));
+}
+
+/** Ghép giờ đăng cho n video: mỗi khung 1 video (giờ ngẫu nhiên trong khung); thiếu khung thì lặp giờ cuối +30 phút */
+export function slotsFor(n, times, rand = Math.random) {
   const out = [];
   for (let i = 0; i < n; i++) {
-    if (i < times.length) { out.push(times[i]); continue; }
-    const [h, m] = (out[out.length - 1] || '19:00').split(':').map(Number);
-    const t = Math.min(23 * 60 + 59, h * 60 + m + 30);
-    out.push(`${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+    if (i < times.length) { out.push(randomTimeIn(times[i], 0, rand)); continue; }
+    const t = Math.min(23 * 60 + 59, toMin(out[out.length - 1] || '19:00') + 30);
+    out.push(fromMin(t));
   }
   return [...new Set(out)];
+}
+
+/** Khung giờ (chỉ số) mà 1 giờ đăng đã có thuộc về: nằm trong khung, hoặc gần khung nhất */
+export function windowIndexOf(slot, times) {
+  const t = toMin(slot);
+  let best = 0, bestD = Infinity;
+  times.forEach((it, i) => { const [a, b] = windowOf(it); const d = t < a ? a - t : t > b ? t - b : 0; if (d < bestD) { bestD = d; best = i; } });
+  return best;
 }
 
 export const POST_STATUSES = ['planned', 'rendered', 'scheduled', 'posted', 'failed', 'skipped'];

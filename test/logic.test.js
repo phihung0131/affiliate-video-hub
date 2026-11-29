@@ -43,3 +43,13 @@ test('hết sản phẩm mới thì quay vòng lại từ mã đăng lâu nhất
   ];
   assert.deepEqual(pickProducts(P, 2).map((p) => p.code), ['0000', '0001']);
 });
+test('khung giờ ngẫu nhiên', async () => {
+  const { normalizeTimes, randomTimeIn, windowIndexOf } = await import('../src/logic.js');
+  const T = normalizeTimes(['19:00-21:00', '07:00 - 08:00', '12:00–13:00']);
+  assert.deepEqual(T, ['07:00-08:00', '12:00-13:00', '19:00-21:00']);
+  for (let i = 0; i < 50; i++) { const t = randomTimeIn(T[2]); assert.ok(t >= '19:00' && t <= '21:00'); }
+  assert.equal(randomTimeIn(T[0], 9 * 60), null);
+  assert.equal(randomTimeIn(T[1], 12 * 60 + 58), '13:00');
+  assert.equal(windowIndexOf('19:30', T), 2); assert.equal(windowIndexOf('11:00', T), 1);
+  assert.throws(() => normalizeTimes(['21:00-19:00']));
+});
