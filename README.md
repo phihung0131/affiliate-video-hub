@@ -10,7 +10,7 @@ Hệ thống tự động cho kênh affiliate quần áo: **Cloudflare Worker** 
 | `/admin` | bạn | Trang quản lý (đăng nhập mật khẩu): lịch hôm nay, sản phẩm, lịch sử đăng, thống kê tìm kiếm, cài đặt |
 | `/api/bot/*` | Claude | Đồng bộ folder Drive, lấy lịch ngày, cập nhật trạng thái, tải video tạm (Bearer key) |
 | `/v/<key>.mp4` | Buffer | Link video tạm (tự xoá sau 3 ngày) để Buffer tải về đăng |
-| `video/` | Claude | `make_video.py` (mẫu v1): intro scrapbook có "Mã XXXX" + thân video cắt theo nhịp, màu `B_trong_veo`. `make_video_v2.py` (mẫu v2): lưới 3 góc + hook, cắt nhanh, chữ thông tin, sticker che mặt, thẻ mã cuối. Đang A/B: mã chẵn v2, mã lẻ v1 |
+| `video/` | Claude | `make_video.py` (mẫu v1): intro scrapbook có "Mã XXXX" + thân video cắt theo nhịp, màu `B_trong_veo`. `make_video_v2.py` (mẫu v2): lưới 3 góc + hook, cắt nhanh, chữ thông tin, sticker che mặt, thẻ mã cuối. Mẫu chuẩn hiện tại: v2 (v1 chỉ dự phòng) |
 
 Dữ liệu: D1 (`products`, `posts`, `searches`, `settings`), KV (`VIDEOS`). Tất cả trong gói free.
 

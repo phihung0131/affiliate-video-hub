@@ -31,11 +31,11 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
    - Chạy nhiều lần trong ngày không tạo trùng: luôn dựa vào trạng thái trên server.
 5. **Với mỗi item cần làm** (theo thứ tự ngày rồi `slot`):
    1. Tải `<folder>_v1/_v2/_v3.mp4` và `<folder>.jpg` (ảnh sản phẩm, không phải `_img.jpg`) bằng Drive `download_file_content`; file được lưu xuống đĩa, chép vào `/tmp/p<code>/` với đúng tên gốc.
-   2. Chọn nhạc trong `Nhạc nền`: **bốc ngẫu nhiên trong các bài V-pop hot** (file tên ca sĩ/bài hát, chủ nhân tự cập nhật hằng tháng), mỗi video trong cùng lượt chạy một bài khác nhau nếu đủ bài. Nếu thư mục không có bài V-pop nào thì dùng bộ nhạc nền đánh số 01–30 (01–10 nhẹ/dễ thương, 11–21 tươi sáng, 22–30 groove). `make_video.py` tự bắt đoạn điệp khúc/cao trào (cửa sổ năng lượng cao nhất, 15–90% bài), không cần chọn tay.
+   2. Chọn nhạc trong `Nhạc nền`: **bốc ngẫu nhiên một file mp3 bất kỳ trong thư mục** (chủ kênh tự thay nhạc, tên file dạng `NN - Tên bài (Remix TikTok).mp3` hoặc tên ca sĩ/bài hát), mỗi video trong cùng lượt chạy một bài khác nhau nếu đủ bài. Script tự bắt đoạn điệp khúc/cao trào (cửa sổ năng lượng cao nhất, 15–90% bài), không cần chọn tay.
       - Khi ghi đè video đã hẹn trên Buffer: tải lên **link mới** (PUT không kèm `?key=`) rồi `edit_post` gắn link mới, vì Buffer lưu tạm file theo URL; ghi đè cùng link sẽ không đổi video.
-   3. **Chọn mẫu dựng (thử nghiệm A/B)**: mã sản phẩm **chẵn** → mẫu mới **v2** (`make_video_v2.py`); mã **lẻ** → mẫu cũ **v1** (`make_video.py`). Chạy A/B như vậy cho tới khi chủ kênh báo chọn hẳn một mẫu. Item `rendered` đã có video thì giữ nguyên, không dựng lại theo mẫu khác.
+   3. **Dựng bằng mẫu v2** (`make_video_v2.py`) cho MỌI mã. Mẫu cũ v1 (`make_video.py`) chỉ dùng dự phòng khi v2 lỗi 2 lần liên tiếp với cùng sản phẩm (ghi rõ trong báo cáo). Item `rendered` đã có video thì giữ nguyên, không dựng lại.
 
-      **Mẫu v2** (mã chẵn):
+      **Mẫu v2**:
       ```
       python3 video/make_video_v2.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \
         --hook1 "<dòng 1>" --hook2 "<dòng 2>" --info "<ý 1>|<ý 2>|<ý 3>|<ý 4>" [--colors "x0,y0,x1,y1"] [--trip "0.12,0.80,0.62"]
@@ -52,7 +52,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       - `--trip`: vị trí (tỉ lệ 0..1) lấy khung cho 3 ô mở đầu. Nếu ô nào là góc quay lưng/không thấy sản phẩm thì đổi giá trị cho ô đó rồi dựng lại.
       - JSON in ra giống v1 (`out`, `cover`, `seconds`, `shots`…) + `"template":"v2"`.
 
-      **Mẫu v1** (mã lẻ):
+      **Mẫu v1** (chỉ dự phòng):
       ```
       python3 video/make_video.py --dir /tmp/p<code> --code <code> --music <mp3> --out /tmp/out_<code>.mp4 \
         --script "<câu viết tay>" --t1 "<TÊN 1>" --t2 "<tên 2>" --tag "<a · b · c>"
@@ -77,7 +77,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       - **Không có đốm sáng lạc chỗ** (trên tay, túi, váy ở cảnh cận).
       - `seconds` trong JSON in ra nằm trong 15–20.
       Có lỗi thì sửa rồi dựng lại. Nếu nhạc bị nhận sai BPM làm video quá dài hoặc quá ngắn, đổi bài khác.
-   5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>_<v1|v2>.mp4` (đuôi = mẫu dựng, để so A/B), rồi `PATCH status:"rendered", video_file_id` ngay (để lượt chạy sau không dựng lại).
+   5. Tải video lên Drive `Video đã làm` với tên `<day>_<code>_<folder>_<v1|v2>.mp4` (đuôi = mẫu đã dựng; bình thường là `v2`), rồi `PATCH status:"rendered", video_file_id` ngay (để lượt chạy sau không dựng lại).
    6. `PUT $WORKER/api/bot/videos/<post id>` (body = file mp4, `--data-binary`) → nhận `url` công khai tạm.
    7. Chống đăng trùng: Buffer `list_posts` các bài đã hẹn trên kênh; nếu đã có bài đúng giờ `dueAt` chứa `mã <code>` thì dùng lại id đó, không tạo mới. Gói Buffer Free giới hạn 10 bài hẹn/kênh — nếu báo vượt giới hạn thì dừng, ghi `failed` với lỗi rõ ràng.
       Viết caption (xem dưới) rồi hẹn đăng bằng Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]` (ảnh bìa ở khung đầu):
@@ -101,16 +101,25 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
   - `--tag` 3 cụm ngắn nối bằng " · " (dáng / dịp mặc / phong cách)
 - `name` gửi lên server = tên gọn đầy đủ (vd "Đầm Tơ Ren Hoa 3D Dáng Midi").
 
-## Caption
-- Ngắn: 1 câu hook + 1 dòng mã + 4–6 hashtag. Tổng ≤ 220 ký tự.
-- Bắt buộc có đúng dòng: `🛒 Nhập mã <code> trong giỏ hàng nhé`
-- Cấm: "link in bio", "link ở bio", "inbox", giá tiền, cam kết sai sự thật.
-- Hashtag: 2 cố định `#dieplam1403 #outfit` + 2–4 theo sản phẩm (vd `#damdutiec #vaytrang #nangtho`), không dấu, chữ thường.
+## Caption (TikTok + Facebook Reels)
+Cách viết theo các video thời trang nữ VN đang nhiều view: ngắn, nói chuyện với chị em, hỏi để kéo bình luận, hashtag ít mà trúng.
+- Cấu trúc 4 dòng, tổng ≤ 220 ký tự:
+  1. **Hook** = câu hỏi/tình huống nói với khách nữ ("mấy bà", "mí bà", "nàng"), khớp ý với hook trong video nhưng không chép y nguyên. Kiểu luân phiên, không lặp câu mở đầu của 10 caption gần nhất:
+     - Tình huống: "Đi cafe cuối tuần mặc vầy ổn không mấy bà?"
+     - Chấm điểm/chọn: "Bà chấm em này mấy điểm? 1-10 nha"
+     - Gợi ý: "Gợi ý outfit đi học cho nàng thích điệu nhẹ"
+     - Chọn màu: "3 màu luôn, mí bà chọn màu nào?"
+     - Dịp: "Tết này diện em này đi chúc Tết là xinh" (chỉ dùng từ 15/12 tới Tết)
+  2. **1 điểm nhấn thật** lấy từ `name.txt` (freesize, chất liệu, kiểu cổ/tay/dáng, số màu), có 1 emoji. Không bịa công dụng, không ghi giá.
+  3. Bắt buộc đúng dòng: `🛒 Nhập mã <code> trong giỏ hàng nhé` ("giỏ hàng" = link trên trang cá nhân).
+  4. **Đúng 5 hashtag**, không dấu, chữ thường: 3 tag rộng `#outfit #phoidoxinh #thoitrangnu` + 2 tag đúng sản phẩm/dịp (vd `#aokieunu #aonoxinh`, `#setvayxinh #vaydutiec`, `#quanjeansnu #quanongrong`; từ 15/12 tới Tết có thể thay 1 tag bằng `#outfittet`). Không dùng `#fyp #xuhuong #viral` (không giúp nhắm đúng khách).
+- Cấm: "link in bio", "link ở bio", "inbox", giá tiền, cam kết sai sự thật, khen kiểu quảng cáo lố ("siêu phẩm", "đẹp nhất thế giới").
 - Ví dụ:
   ```
-  Diện em này đi tiệc là auto thành nàng thơ ✨
+  Đi cafe cuối tuần mặc vầy ổn không mấy bà? 🤍
+  Áo cổ lệch phối nơ, thun co giãn 4 chiều ✨
   🛒 Nhập mã 0012 trong giỏ hàng nhé
-  #dieplam1403 #outfit #damdutiec #damto #nangtho
+  #outfit #phoidoxinh #thoitrangnu #aokieunu #aonoxinh
   ```
 
 ## Bài Threads (gen Z, KHÔNG quảng cáo)
@@ -126,4 +135,4 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
   ```
 
 ## Báo cáo cuối lượt
-Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số bài đang chờ đăng / 10, bảng các bài sắp đăng: ngày → giờ → mã → mẫu (v1/v2) → trạng thái (mới hẹn / đã có sẵn / lỗi).
+Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số bài đang chờ đăng / 10, bảng các bài sắp đăng: ngày → giờ → mã → mẫu (v2, hoặc v1 nếu phải dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).
