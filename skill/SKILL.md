@@ -14,7 +14,9 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 - Buffer: organization `69f9e4ce3d97943c0b490d45`; TikTok `6b085e8c8541f09ecbb20614`; Facebook Page `6b085eeb8541f09ecbb20a01`; Threads `6b0861828541f09ecbb22326`
 - Múi giờ: Asia/Ho_Chi_Minh (+07:00)
 - Lịch đăng: `settings.videos_per_day` (3) bài/ngày, mỗi khung giờ trong `settings.post_times` 1 bài — mặc định Sáng `07:00-08:00`, Trưa `12:00-13:00`, Tối `19:00-21:00`; server tự chọn giờ ngẫu nhiên trong khung (làm tròn 5 phút) và ghi vào `slot`.
-- Buffer gói Free giữ tối đa **10 bài hẹn / kênh** → mỗi lượt chạy chỉ lấp hàng chờ cho đủ 10.
+- Buffer gói Free giữ tối đa **10 bài hẹn / kênh** → mỗi lượt chạy chỉ lấp hàng chờ cho đủ 10 (tính cả video bộ sưu tập).
+- Ngoài 3 video đơn/ngày còn **1 video bộ sưu tập/ngày** (TikTok + Facebook, không Threads), giờ đăng ngẫu nhiên 17:30–18:30, gắn nhãn Buffer `bo-suu-tap` = `6b0d56247b482bded42ceb53`.
+- Sổ phong cách: file `style_catalog.json` trong thư mục gốc Drive (tìm bằng `title = 'style_catalog.json' and parentId = '1QRX…'`, lấy bản mới nhất).
 
 ## Quy trình
 1. **Chuẩn bị**: `git clone --depth 1` repo; `pip install --break-system-packages -r video/requirements.txt` (có OpenCV cho phần che mặt); kiểm tra có `ffmpeg`.
@@ -24,7 +26,7 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
    - Với folder **mới**: đọc `name.txt` và `link.txt`; viết `name` gọn (xem "Làm gọn tên").
    - `POST $WORKER/api/bot/sync` với `{"folders":[{folder_id, folder_name, created_at, link, name_raw, name?}]}` cho **tất cả** folder. Mã do server cấp, tăng dần theo `createdTime`, không bao giờ tự đặt mã.
 3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<3 ngày trước>&days=4&create=0` (chỉ đọc, không tạo lịch) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"` (server tự tăng số lần đăng). Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`.
-4. **Lấp đầy hàng chờ tới 10 bài (idempotent)**: `GET $WORKER/api/bot/fill?target=10`. Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (kiểm tra `list_posts` status `scheduled` từng kênh: bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
+4. **Lấp đầy hàng chờ (idempotent)**: trước tiên đếm bài bộ sưu tập đang hẹn trên TikTok (`list_posts` status `scheduled`, `tagIds:["6b0d56247b482bded42ceb53"]`) = `C`, rồi `GET $WORKER/api/bot/fill?target=<10 − C − 1>` (chừa 1 chỗ cho video bộ sưu tập của ngày mai nếu chưa có; xem mục "Video bộ sưu tập"). Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (kiểm tra `list_posts` status `scheduled` từng kênh: bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
    - Server: bài `planned`/`rendered` đã quá giờ → tự `skipped`; đếm bài sắp đăng (`planned`/`rendered`/`scheduled`); thiếu bao nhiêu thì tạo thêm vào các khung giờ còn trống, từ hôm nay (khung phải cách giờ chạy ≥ 60 phút) sang các ngày sau; mỗi khung 1 bài/ngày; chọn sản phẩm chưa đăng trước, hết thì quay vòng mã đăng lâu nhất; mã đang chờ đăng không bị chọn lại.
    - Kết quả: `todo` = các bài cần làm (planned/rendered), `scheduled` = đã hẹn xong, `created` = bài vừa tạo. Nếu `settings.paused` thì không tạo mới.
    - Làm lần lượt mọi item trong `todo`. Item `rendered` đã có `video_file_id` thì không dựng lại, tải video từ Drive rồi làm tiếp từ bước 6. Item `failed` của ngày sắp tới: thử lại.
@@ -93,6 +95,54 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       Chỉ đăng lên nền tảng có trong `settings.platforms` (`tiktok`, `facebook`, `threads`). Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
    8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, threads_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
 
+## Video bộ sưu tập (1 video/ngày, chọn đồ có lý do — KHÔNG bốc đại)
+Làm SAU khi xong các video đơn. Mục tiêu: luôn có video bộ sưu tập cho **hôm nay (nếu giờ đăng còn ≥ 60 phút)** và **ngày mai**; ngày nào đã có bài gắn nhãn `bo-suu-tap` trên TikTok thì bỏ qua. Không để kênh nào vượt 10 bài hẹn (thiếu chỗ thì chỉ làm ngày mai).
+
+### A. Cập nhật sổ phong cách
+1. Tải `style_catalog.json` (Drive, thư mục gốc). Cấu trúc: `products{<code>: {...}}` và `collections[]` (lịch sử: `{day, theme, codes, hook}`).
+2. Các mã `enabled` chưa có trong sổ: phân tích **tối đa 12 mã/lượt**, ưu tiên mã mới nhất. Với mỗi mã: tải `<folder>.jpg` + 3 clip, xem ảnh và lưới khung hình (ffmpeg `fps=1,tile=8x1`) rồi ghi:
+   - `name`, `type` (áo/quần/chân váy/set/đầm/áo khoác), `colors`, `palette` (tông chính: trắng-kem / hồng / xanh / nâu-be / đen / pastel / rực rỡ),
+   - `style` (công sở, thanh lịch, tiểu thư, dễ thương, năng động, cá tính, vintage, sang, sexy nhẹ, basic),
+   - `occasions` (đi làm, đi học, cafe, dạo phố, hẹn hò, đi tiệc, đi cưới, đi biển, du lịch, ở nhà) — chỉ những dịp HỢP thật với kiểu dáng,
+   - `season` (nóng / mát / lạnh / quanh năm), `audience` (nữ / bé / nam),
+   - `score` 1–5 = độ ăn hình của CLIP (người mẫu chính diện, đồ rõ, không lỗi hình/nhoè, không dính giao diện điện thoại) — 1–2 thì không dùng,
+   - `front` = `{clip, frac}` của khúc chính diện đẹp nhất (người mẫu quay mặt về trước, thấy rõ cả bộ),
+   - `hero` (điểm nhấn thật của món), `pair` (đồ phối trong clip), `notes` (lỗi clip, cảnh báo).
+3. Ghi lại sổ: `create_file` một `style_catalog.json` mới (textContent, `application/json`, `disableConversionToGoogleType`) vào thư mục gốc, rồi `trash_file` bản cũ (bản do kết nối tạo thì xoá được).
+
+### B. Chọn chủ đề
+Chọn 1 chủ đề **chưa dùng trong 7 ngày gần nhất** (xem `collections`) và đủ đồ hợp để làm. Gợi ý (được thêm chủ đề mới cùng kiểu):
+- `Outfit 7 ngày tuần này` (7 set, nhãn THỨ 2 … CHỦ NHẬT; mỗi ngày 1 dịp hợp lý: T2–T5 đi làm/đi học/cafe, T6 hẹn hò, T7 dạo phố/du lịch, CN đi tiệc/đi chơi)
+- `Đi làm mặc gì?` (3–5 set công sở/thanh lịch)
+- `Hẹn hò mặc gì?`, `Đi tiệc / đi cưới mặc gì?`, `Đi cafe cuối tuần`, `Đi biển / du lịch` (3–5 set)
+- Theo tông màu: `Team trắng kem`, `Team hồng`, `Tông nâu be` (4–6 set cùng `palette`)
+- Theo mùa: `Trời lạnh mặc gì?` (đồ `season` lạnh/quanh năm), từ 15/12 tới Tết: `Outfit đi chơi Tết`
+- `1 dáng người 3 phong cách` (3 set khác `style` hẳn nhau)
+
+### C. Chọn đồ (bắt buộc làm đủ, ghi lý do vào báo cáo)
+1. Lọc ứng viên: `audience = nữ`, `score ≥ 3`, `enabled`, hợp **mùa hiện tại** (tháng 11–2: không dùng đồ `season: nóng` trừ chủ đề đi biển/du lịch/đi tiệc), có `occasions`/`style`/`palette` khớp chủ đề.
+2. Loại mã đã có mặt trong bộ sưu tập 5 ngày gần nhất; tránh mã sẽ đăng video đơn trong cùng ngày.
+3. Xếp hạng: khớp chủ đề (dịp/phong cách) > `score` > ưu tiên mã chưa từng đăng/đăng ít (`post_count`) > mã mới.
+4. Cả bộ phải **đa dạng và hài hoà**: không 2 món cùng `type` + cùng màu đứng liền nhau; tối đa 2 món cùng `palette` (trừ chủ đề theo tông, khi đó BẮT BUỘC cùng tông); xen kẽ set/đầm/áo; sắp thứ tự kể chuyện được (sáng → tối, giản dị → nổi bật, món đẹp nhất để cuối).
+5. Nếu không đủ món đạt chuẩn cho chủ đề → đổi chủ đề khác, KHÔNG nhét món không hợp cho đủ số.
+6. Xem lại lưới khung hình các món đã chọn (đúng `front`); món nào lộ lỗi thì thay.
+
+### D. Dựng và hẹn đăng
+- Tải clip các món vào `/tmp/p<code>/` (như video đơn; cắt đoạn dính giao diện nếu sổ có ghi). Tạo `days.json`: `[{"label":"THỨ 2"|"SET 1"…, "dir":"/tmp/p<code>", "code", "name":"<tên ngắn ≤ 18 ký tự>", "when":"<dịp ≤ 14 ký tự>", "clip", "frac"}]`.
+- `python3 video/make_week.py --days days.json --music <mp3 ngẫu nhiên trong Nhạc nền> --out /tmp/bst_<day>.mp4 --hook1 "<≤22 ký tự>" --hook2 "<câu hỏi ≤22 ký tự>" --endq "<≤22 ký tự, vd Bà chọn set nào?>"`. Script tự chia 3–7 set, lưới mở đầu, nhãn mỗi cảnh, bảng mã cuối, che mặt.
+- Tự kiểm tra (lưới khung hình): mặt được che ở mọi cảnh; nhãn không đè sticker; bảng cuối đủ dòng, đúng mã; `seconds` 12–18.
+- `PUT $WORKER/api/bot/videos/<yyyymmdd>` (body mp4) → `url`.
+- Caption:
+  ```
+  <Hook hỏi chị em theo chủ đề> 👀
+  <1 dòng tóm tắt: số set + dịp/điểm chung> ✨
+  🛒 Mã từng set ở cuối video, nhập trong giỏ hàng nhé
+  #outfit #phoidoxinh #thoitrangnu #<tag chủ đề> #<tag chủ đề>
+  ```
+  (đúng 5 hashtag; tag chủ đề vd `#outfitmoingay #didilam #outfithenho #outfitditiec #outfitmualanh`). Cấm giá, "link ở bio", bịa công dụng.
+- Buffer `create_post` TikTok + Facebook (`metadata.facebook.type: "reel"`), `mode: customScheduled`, `dueAt: <day>T<17:30–18:30 ngẫu nhiên, làm tròn 5 phút>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`, `tagIds: ["6b0d56247b482bded42ceb53"]`. Chống trùng: trước khi tạo, `list_posts` có nhãn này cùng ngày thì bỏ qua.
+- Thêm `{day, theme, codes, hook}` vào `collections` (giữ 30 mục gần nhất) và ghi lại sổ (bước A.3).
+
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.
 - Giữ: loại sản phẩm + chất liệu/điểm nhấn + kiểu dáng. Tối đa ~40 ký tự. Viết hoa chữ đầu từ chính.
@@ -137,4 +187,5 @@ Cách viết theo các video thời trang nữ VN đang nhiều view: ngắn, n�
   ```
 
 ## Báo cáo cuối lượt
+- Thêm dòng video bộ sưu tập: ngày → giờ → chủ đề → các mã (kèm 1 câu lý do chọn) → trạng thái; số mã mới được thêm vào sổ phong cách.
 Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số bài đang chờ đăng / 10, bảng các bài sắp đăng: ngày → giờ → mã → mẫu (v2, hoặc v1 nếu phải dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Mẫu "Outfit 7 ngày" / "Hôm nay mặc gì": ghép nhiều sản phẩm, mỗi ngày 1 set.
+"""Mẫu bộ sưu tập ("Outfit 7 ngày", "Hôm nay mặc gì đi làm", "3 set đi tiệc"...): ghép 3–7 sản phẩm, mỗi cảnh 1 set.
 
 Cấu trúc (~15s, khớp nhịp nhạc):
   mở    lưới 7 ô (4 trên, 3 dưới) + hook 2 dòng
   ngày  mỗi ngày 1 cảnh ~1.6s: nhãn to "THỨ 2" + dòng "Đi làm · Mã 0008"
   cuối  bảng 7 dòng: ngày → tên set → mã, câu hỏi + "Giỏ hàng ở trang cá nhân"
 
---days là file JSON: [{"day":"THỨ 2","dir":"/tmp/p0008","code":"0008","name":"Sơ mi lụa","when":"Đi làm",
+--days là file JSON: [{"label":"THỨ 2" (hoặc "SET 1"…),"dir":"/tmp/p0008","code":"0008","name":"Sơ mi lụa","when":"Đi làm",
                        "clip":"v1","frac":0.5,"zoom":1.12}, ...]  (clip/frac/zoom tuỳ chọn)
 Mặt người mẫu được che bằng sticker trái tim (YuNet) như mẫu v2.
 """
@@ -31,6 +31,12 @@ ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
 a = ap.parse_args()
 DAYS = json.load(open(a.days))
+for _d in DAYS:
+    _d["day"] = _d.get("label") or _d.get("day")
+if not 3 <= len(DAYS) <= 7:
+    sys.exit("Cần 3–7 set")
+def short(lbl):
+    return lbl.replace("THỨ ", "T").replace("CHỦ NHẬT", "CN")
 work = tempfile.mkdtemp()
 
 def clip_path(d):
@@ -49,7 +55,7 @@ beat = 60.0 / bpm
 def snap(sec, mn=1):
     return max(mn, round(sec / beat)) * beat
 
-plan = [("grid", None, snap(1.8, 2))] + [("day", i, snap(1.6, 2)) for i in range(len(DAYS))] + [("end", None, snap(2.6, 2))]
+plan = [("grid", None, snap(1.8, 2))] + [("day", i, snap(min(2.8, max(1.6, 11.2 / len(DAYS))), 2)) for i in range(len(DAYS))] + [("end", None, snap(2.6, 2))]
 total = sum(p[2] for p in plan)
 rms = librosa.feature.rms(y=y)[0]; music_len = len(y) / sr
 start = float(beats[0]) if len(beats) else 0.0
@@ -188,7 +194,8 @@ for kind, idx, dur in plan:
         p = i / max(1, n - 1)
         if kind == "grid":
             canvas = np.full((H, W, 3), CREAM[::-1], np.uint8)
-            top, gap = 300, 8; rows = [DAYS[:4], DAYS[4:]]; ph = (H - top - 40 - gap) // 2; k = 0
+            top, gap = 300, 8; nr = 1 if len(DAYS) <= 3 else 2; h1 = (len(DAYS) + 1) // 2 if nr == 2 else len(DAYS)
+            rows = [DAYS[:h1], DAYS[h1:]] if nr == 2 else [DAYS]; ph = (H - top - 40 - gap * (nr - 1)) // nr; k = 0
             for r, row in enumerate(rows):
                 pw = (W - gap * (len(row) + 1)) // len(row)
                 for c in range(len(row)):
@@ -205,7 +212,7 @@ for kind, idx, dur in plan:
                 pw = (W - gap * (len(row) + 1)) // len(row)
                 for c, dd in enumerate(row):
                     x = gap + c * (pw + gap) + pw // 2; yy = top + r * (ph + gap) + ph - 46
-                    lab = pill(dd["day"].replace("THỨ ", "T").replace("CHỦ NHẬT", "CN"), 28, fg=ROSE, pad=(14, 6))
+                    lab = pill(short(dd["day"]), 28, fg=ROSE, pad=(14, 6))
                     im.alpha_composite(lab, (x - lab.width // 2, yy - lab.height // 2))
             im.alpha_composite(HOOK)
         elif kind == "day":
@@ -220,16 +227,17 @@ for kind, idx, dur in plan:
         else:
             im = Image.new("RGBA", (W, H), CREAM + (255,))
             t1 = pill(a.endq, 50); im.alpha_composite(t1, ((W - t1.width) // 2, 160))
-            f1, f2 = font(36), font(34); y0 = 300; row_h = 82
+            f1, f2 = font(36), font(34); y0 = 300; row_h = 82 if len(DAYS) > 5 else 104
+            tagw = max(f1.getbbox(short(x["day"]))[2] for x in DAYS) + 30
             dr = ImageDraw.Draw(im)
             for j, dd in enumerate(DAYS):
                 yy = y0 + j * row_h; show = min(1.0, max(0.0, (i - j * 2) / 5))
                 if show <= 0: continue
                 a_ = int(255 * show)
                 dr.rounded_rectangle((40, yy, W - 40, yy + row_h - 12), 22, fill=(255, 255, 255, a_))
-                tag = dd["day"].replace("THỨ ", "T").replace("CHỦ NHẬT", "CN")
+                tag = short(dd["day"])
                 dr.text((64, yy + 14), tag, font=f1, fill=PINK + (a_,))
-                dr.text((150, yy + 16), dd["name"], font=f2, fill=INK + (a_,))
+                dr.text((64 + tagw, yy + 16), dd["name"], font=f2, fill=INK + (a_,))
                 code = f"Mã {dd['code']}"; l, t_, r_, b_ = f2.getbbox(code)
                 dr.text((W - 64 - (r_ - l), yy + 16), code, font=f2, fill=ROSE + (a_,))
             t3 = pill("Giỏ hàng ở trang cá nhân", 38, fg=(255, 255, 255), bg=PINK, alpha=255)
