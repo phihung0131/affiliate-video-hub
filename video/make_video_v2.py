@@ -32,6 +32,7 @@ for k in ["dir", "music", "code", "out", "hook1", "hook2", "info"]:
     ap.add_argument("--" + k, required=True)
 ap.add_argument("--colors", default="", help="vùng ảnh sản phẩm có các màu: x0,y0,x1,y1 (bỏ trống = cả ảnh)")
 ap.add_argument("--trip", default="0.12,0.80,0.62", help="tỉ lệ vị trí lấy khung cho 3 ô mở đầu (v1,v2,v3)")
+ap.add_argument("--endq", default="Bà chọn màu nào?", help="câu hỏi ở thẻ cuối (SP 1 màu: \"Bà chấm mấy điểm?\")")
 ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
 a = ap.parse_args()
@@ -318,7 +319,7 @@ for kind, clip, frac, d, z0, z1, cyf, text in plan:
             # ảnh sản phẩm có thể có mặt người mẫu → cũng dán sticker
             bgr = cv2.cvtColor(np.asarray(im.convert("RGB")), cv2.COLOR_RGB2BGR)
             put_stickers(im, tracker.update(bgr))
-            t1 = pill("Bà chọn màu nào?", 50)
+            t1 = pill(a.endq, 50)
             im.alpha_composite(t1, ((W - t1.width) // 2, 170))
             t2 = pill(f"Mã {a.code}", 60, fg=(255, 255, 255), bg=PINK, alpha=255)
             im.alpha_composite(t2, ((W - t2.width) // 2, 300 + th + 60))

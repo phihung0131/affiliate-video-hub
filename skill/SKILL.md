@@ -49,6 +49,8 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
         - "Nàng nào thích <điểm nhấn>" / "vô đây chấm điểm nè"
       - `--info`: 3–4 ý ngắn (≤ 30 ký tự), CHỈ lấy từ `name.txt` và chữ có trên ảnh sản phẩm (size/freesize, chất liệu, độ co giãn, kiểu cổ/tay/dáng, số màu). Không ghi giá, không bịa công dụng ("che bụng", "tôn dáng"…) nếu nguồn không ghi. Ý cuối có thể là gợi ý phối đồ chung chung ("Phối short hay jeans đều hợp").
       - `--colors`: nếu ảnh `<folder>.jpg` có khu vực bày các màu/biến thể, truyền toạ độ vùng đó (pixel trên ảnh gốc) để thẻ cuối chỉ hiện các màu; không có thì bỏ trống (dùng cả ảnh).
+      - `--endq`: câu hỏi ở thẻ cuối. Sản phẩm nhiều màu giữ mặc định "Bà chọn màu nào?"; chỉ 1 màu thì dùng "Bà chấm mấy điểm?" (hoặc câu hỏi khác, ≤ 22 ký tự).
+      - **Kiểm tra clip gốc trước khi dựng**: xem lưới khung hình từng clip; clip nào dính giao diện điện thoại/app (giờ, thanh trạng thái, nút bấm, watermark lạ) thì cắt bỏ đoạn đó bằng ffmpeg (`-ss <giây sạch đầu tiên>`) vào chính file trong `/tmp/p<code>/` rồi mới chạy script.
       - `--trip`: vị trí (tỉ lệ 0..1) lấy khung cho 3 ô mở đầu. Nếu ô nào là góc quay lưng/không thấy sản phẩm thì đổi giá trị cho ô đó rồi dựng lại.
       - JSON in ra giống v1 (`out`, `cover`, `seconds`, `shots`…) + `"template":"v2"`.
 
