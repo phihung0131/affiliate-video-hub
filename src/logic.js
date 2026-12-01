@@ -108,6 +108,12 @@ export function isCollectionDay(day, every, anchor) {
   return ((d % every) + every) % every === 0;
 }
 
+/** Giờ đăng nằm trong khung giờ nào (chỉ số), -1 nếu không nằm trong khung nào */
+export function windowContaining(slot, times) {
+  const t = toMin(slot);
+  return times.findIndex((it) => { const [a, b] = windowOf(it); return t >= a && t <= b; });
+}
+
 export const POST_STATUSES = ['planned', 'rendered', 'scheduled', 'posted', 'failed', 'skipped'];
 
 // ---------- thống kê lượt tìm ----------

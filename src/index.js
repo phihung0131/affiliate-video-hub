@@ -1,4 +1,4 @@
-import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince, randomTimeIn, windowIndexOf, isCollectionDay } from './logic.js';
+import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince, randomTimeIn, windowIndexOf, isCollectionDay, windowContaining } from './logic.js';
 import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
 import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
@@ -19,7 +19,7 @@ class HttpError extends Error { constructor(m, s = 400) { super(m); this.status 
 async function getSettings(db) {
   const { results } = await db.prepare('SELECT key, value FROM settings').all();
   const s = Object.fromEntries(results.map((r) => [r.key, r.value]));
-  return {
+  const out = {
     videos_per_day: Number(s.videos_per_day ?? 1),
     post_times: JSON.parse(s.post_times ?? '["07:00-08:00","12:00-13:00","19:00-21:00"]'),
     timezone: s.timezone ?? 'Asia/Ho_Chi_Minh',
@@ -28,9 +28,12 @@ async function getSettings(db) {
     collection_every: Number(s.collection_every ?? 0),
     collection_anchor: s.collection_anchor ?? '2026-12-05',
   };
+  // Khung giờ thực sự dùng: videos_per_day khung đầu tiên (mỗi khung 1 bài/ngày)
+  Object.defineProperty(out, 'windows', { value: out.post_times.slice(0, Math.max(0, out.videos_per_day)), enumerable: false });
+  return out;
 }
 // Khung giờ dành cho video bộ sưu tập trong ngày `day` (khung cuối ngày), hoặc -1 nếu ngày đó không có
-const collectionWindow = (s, day) => (s.post_times.length && isCollectionDay(day, s.collection_every, s.collection_anchor) ? s.post_times.length - 1 : -1);
+const collectionWindow = (s, day) => (s.windows.length && isCollectionDay(day, s.collection_every, s.collection_anchor) ? s.windows.length - 1 : -1);
 
 async function putSettings(db, input) {
   const cur = await getSettings(db);
@@ -46,6 +49,7 @@ async function putSettings(db, input) {
     next.platforms = p;
   }
   if (input.paused !== undefined) next.paused = !!input.paused;
+  if (next.videos_per_day > next.post_times.length) throw new HttpError(`Cần ít nhất ${next.videos_per_day} khung giờ cho ${next.videos_per_day} video/ngày (mỗi khung 1 video)`);
   if (input.collection_every !== undefined) {
     const n = Number(input.collection_every);
     if (!Number.isInteger(n) || n < 0 || n > 14) throw new HttpError('collection_every phải từ 0 đến 14');
@@ -162,13 +166,13 @@ async function getQueue(db, day, { create = true } = {}) {
   let collection = await db.prepare('SELECT * FROM collections WHERE day=?').bind(day).first();
   if (!results.length && !collection && create && !s.paused && s.videos_per_day > 0) {
     const cw = collectionWindow(s, day);
-    const times = s.post_times.filter((_, i) => i !== cw);
+    const times = s.windows.filter((_, i) => i !== cw);
     const products = await listProducts(db);
-    const picks = pickProducts(products, s.videos_per_day - (cw >= 0 ? 1 : 0), await pendingCodes(db, day));
+    const picks = pickProducts(products, times.length, await pendingCodes(db, day));
     const slots = slotsFor(picks.length, times);
     const stmts = picks.slice(0, slots.length).map((p, i) =>
       db.prepare('INSERT OR IGNORE INTO posts(day, slot, code) VALUES (?,?,?)').bind(day, slots[i], p.code));
-    if (cw >= 0) stmts.push(db.prepare('INSERT OR IGNORE INTO collections(day, slot) VALUES (?,?)').bind(day, randomTimeIn(s.post_times[cw])));
+    if (cw >= 0) stmts.push(db.prepare('INSERT OR IGNORE INTO collections(day, slot) VALUES (?,?)').bind(day, randomTimeIn(s.windows[cw])));
     if (stmts.length) { await db.batch(stmts); return getQueue(db, day, { create: false }); }
   }
   return { day, settings: s, items: results, collection: collection || null };
@@ -189,6 +193,7 @@ async function fillQueue(db, target = 10) {
   target = Math.min(Math.max(parseInt(target, 10) || 10, 0), 30);
   const { day: today, min: nowMin } = nowIn(s.timezone);
   const isPast = (r, lead = 0) => r.day < today || (r.day === today && windowMinutes(r.slot) < nowMin + lead);
+  const pruned = await pruneOutdated(db, s, (r) => !isPast(r), today);
   const { results: open } = await db.prepare("SELECT id, day, slot, code, status FROM posts WHERE status IN ('planned','rendered','scheduled','failed') AND day>=?").bind(addDays(today, -2)).all();
   const stale = open.filter((r) => r.status !== 'scheduled' && isPast(r));
   if (stale.length) await db.batch(stale.map((r) => db.prepare("UPDATE posts SET status='skipped', error='Quá giờ đăng mà chưa hẹn được', updated_at=? WHERE id=?").bind(now(), r.id)));
@@ -199,19 +204,19 @@ async function fillQueue(db, target = 10) {
   const pendingC = openC.filter((r) => !isPast(r));
   let need = s.paused ? 0 : target - pending.length - pendingC.length;
   const created = [], createdC = [];
-  if (need > 0 && s.post_times.length) {
+  if (need > 0 && s.windows.length) {
     const products = await listProducts(db);
     const exclude = await pendingCodes(db, '');
     for (let i = 0; i < 21 && need > 0; i++) {
       const day = addDays(today, i);
       const { results: onDay } = await db.prepare("SELECT slot FROM posts WHERE day=? AND status<>'skipped'").bind(day).all();
-      const used = new Set(onDay.map((r) => windowIndexOf(r.slot, s.post_times)));
+      const used = new Set(onDay.map((r) => windowIndexOf(r.slot, s.windows)));
       const col = await db.prepare("SELECT slot FROM collections WHERE day=? AND status<>'skipped'").bind(day).first();
-      if (col) used.add(windowIndexOf(col.slot, s.post_times));
+      if (col) used.add(windowIndexOf(col.slot, s.windows));
       const cw = collectionWindow(s, day);
-      for (let w = 0; w < s.post_times.length && need > 0; w++) {
+      for (let w = 0; w < s.windows.length && need > 0; w++) {
         if (used.has(w)) continue;
-        const slot = randomTimeIn(s.post_times[w], i === 0 ? nowMin + LEAD_MIN : 0);
+        const slot = randomTimeIn(s.windows[w], i === 0 ? nowMin + LEAD_MIN : 0);
         if (!slot) continue; // khung hôm nay đã qua
         if (w === cw && !col) { // khung dành cho video bộ sưu tập
           await db.prepare('INSERT OR IGNORE INTO collections(day, slot) VALUES (?,?)').bind(day, slot).run();
@@ -232,11 +237,37 @@ async function fillQueue(db, target = 10) {
   const upcoming = items.filter((r) => !isPast(r));
   const { results: cols } = await db.prepare("SELECT * FROM collections WHERE status IN ('planned','rendered','scheduled','failed') AND day>=? ORDER BY day, slot").bind(today).all();
   const upC = cols.filter((r) => !isPast(r));
-  return { now: { day: today, time: windowFromMin(nowMin) }, target, pending: upcoming.length + upC.length, created, created_collections: createdC,
+  return { now: { day: today, time: windowFromMin(nowMin) }, target, pending: upcoming.length + upC.length, created, created_collections: createdC, pruned,
     stale_skipped: stale.length + staleC.length,
     todo: upcoming.filter((r) => r.status !== 'scheduled'), scheduled: upcoming.filter((r) => r.status === 'scheduled'),
     collections: { todo: upC.filter((r) => r.status !== 'scheduled'), scheduled: upC.filter((r) => r.status === 'scheduled') }, settings: s };
 }
+// Đổi cài đặt (số bài/ngày, khung giờ, lịch bộ sưu tập) → chỉ áp dụng cho bài CHƯA dựng:
+// bài/bộ sưu tập còn 'planned'/'failed' (chưa có video) mà không còn hợp lệ theo cài đặt mới thì xoá để lập lại.
+// Bài đã dựng / đã hẹn đăng giữ nguyên.
+async function pruneOutdated(db, s, isUpcoming, today) {
+  const { results: posts } = await db.prepare("SELECT id, day, slot, status, video_file_id FROM posts WHERE status IN ('planned','rendered','scheduled','failed') AND day>=? ORDER BY day, CASE status WHEN 'scheduled' THEN 0 WHEN 'rendered' THEN 1 ELSE 2 END, slot").bind(today).all();
+  const { results: cols } = await db.prepare("SELECT id, day, slot, status, video_file_id FROM collections WHERE status IN ('planned','rendered','scheduled','failed') AND day>=?").bind(today).all();
+  const free = (r) => (r.status === 'planned' || r.status === 'failed') && !r.video_file_id && isUpcoming(r);
+  const delP = [], delC = [], taken = new Map(); // day → Set(chỉ số khung đã có bài)
+  const take = (day, w) => { if (!taken.has(day)) taken.set(day, new Set()); const t = taken.get(day); if (t.has(w)) return false; t.add(w); return true; };
+  for (const c of cols) {
+    const cw = collectionWindow(s, c.day), w = windowContaining(c.slot, s.windows);
+    if (free(c) && (s.paused || cw < 0 || w !== cw)) { delC.push(c.id); continue; }
+    take(c.day, w >= 0 ? w : windowIndexOf(c.slot, s.windows));
+  }
+  for (const p of posts) { // bài đã dựng/đã hẹn được giữ trước (thứ tự ORDER BY)
+    const w = windowContaining(p.slot, s.windows);
+    if (free(p)) {
+      const cw = collectionWindow(s, p.day);
+      if (s.paused || w < 0 || w === cw || !take(p.day, w)) delP.push(p.id);
+    } else take(p.day, w >= 0 ? w : windowIndexOf(p.slot, s.windows));
+  }
+  const stmts = [...delP.map((id) => db.prepare('DELETE FROM posts WHERE id=?').bind(id)), ...delC.map((id) => db.prepare('DELETE FROM collections WHERE id=?').bind(id))];
+  if (stmts.length) await db.batch(stmts);
+  return { posts: delP.length, collections: delC.length };
+}
+
 const windowMinutes = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
 const windowFromMin = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 
@@ -246,8 +277,8 @@ async function replan(db, day) {
   const s = await getSettings(db);
   const { results: keep } = await db.prepare('SELECT code, slot FROM posts WHERE day=?').bind(day).all();
   const col = await db.prepare("SELECT slot FROM collections WHERE day=? AND status<>'skipped'").bind(day).first();
-  const times = col ? s.post_times.filter((_, i) => i !== windowIndexOf(col.slot, s.post_times)) : s.post_times;
-  const need = s.videos_per_day - keep.length - (col ? 1 : 0);
+  const times = col ? s.windows.filter((_, i) => i !== windowIndexOf(col.slot, s.windows)) : s.windows;
+  const need = times.length - keep.length;
   if (need > 0 && !s.paused) {
     const usedSlots = new Set(keep.map((k) => k.slot));
     const slots = slotsFor(times.length, times).filter((t) => !usedSlots.has(t));

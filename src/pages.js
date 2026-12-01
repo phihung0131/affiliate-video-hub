@@ -116,7 +116,7 @@ function render(){
   if(tab=='today'){
     v.innerHTML='<div class="kpis"><div class="kpi"><b>'+P.length+'</b><span>sản phẩm</span></div><div class="kpi"><b>'+never+'</b><span>chưa đăng lần nào</span></div><div class="kpi"><b>'+s.videos_per_day+'</b><span>video / ngày</span></div><div class="kpi"><b>'+D.searches.total+'</b><span>lượt tìm 30 ngày (đã lọc trùng)</span></div></div>'+
     '<div class="card"><div class="row" style="justify-content:space-between"><b>Lịch ngày '+e(D.today.day)+'</b><button class="act" onclick="replan()">Chọn lại video hôm nay</button></div>'+
-    (D.today.items.length?'<table><tr><th>Giờ</th><th>Mã</th><th>Sản phẩm</th><th>Trạng thái</th></tr>'+D.today.items.map(function(i){return '<tr><td>'+e(i.slot)+'</td><td class="code">'+e(i.code)+'</td><td>'+e(i.name||i.folder_name)+'</td><td>'+pill(i.status)+(i.error?'<div class="mute">'+e(i.error)+'</div>':'')+'</td></tr>'}).join('')+'</table>'
+    (D.today.items.length||D.today.collection?'<table><tr><th>Giờ</th><th>Mã</th><th>Sản phẩm</th><th>Trạng thái</th></tr>'+D.today.items.map(function(i){return '<tr><td>'+e(i.slot)+'</td><td class="code">'+e(i.code)+'</td><td>'+e(i.name||i.folder_name)+'</td><td>'+pill(i.status)+(i.error?'<div class="mute">'+e(i.error)+'</div>':'')+'</td></tr>'}).join('')+(D.today.collection?(function(c){return '<tr><td>'+e(c.slot)+'</td><td class="code">'+e(c.codes||'')+'</td><td>🎀 Bộ sưu tập'+(c.theme?': '+e(c.theme):'')+'</td><td>'+pill(c.status)+'</td></tr>'})(D.today.collection):'')+'</table>'
     :'<p class="mute">Chưa có lịch. Lịch tự tạo lúc 0h khi Claude chạy, hoặc bấm "Chọn lại video hôm nay".</p>')+'</div>';
   }
   if(tab=='products'){
@@ -131,9 +131,11 @@ function render(){
     v.innerHTML='<div class="card"><label>Số video mỗi ngày</label><input id="vpd" type="number" min="0" max="10" value="'+s.videos_per_day+'">'+
     '<label>Khung giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam). Ví dụ 07:00-08:00 = đăng ngẫu nhiên trong khung; 19:30 = giờ cố định</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
     '<label>Nền tảng</label><div class="row"><label style="margin:0"><input type="checkbox" id="ptt" '+(s.platforms.indexOf('tiktok')>=0?'checked':'')+'> TikTok</label><label style="margin:0"><input type="checkbox" id="pfb" '+(s.platforms.indexOf('facebook')>=0?'checked':'')+'> Facebook Reels</label><label style="margin:0"><input type="checkbox" id="pth" '+(s.platforms.indexOf('threads')>=0?'checked':'')+'> Threads (ảnh)</label></div>'+
+    '<label>Video bộ sưu tập (nhiều set trong 1 video) — cứ mấy ngày 1 video? (0 = tắt, 1 = mỗi ngày, 2 = cách ngày…)</label><input id="ce" type="number" min="0" max="14" value="'+(s.collection_every||0)+'"> <span class="mute">Ngày đó video bộ sưu tập thay video đơn ở khung giờ cuối cùng.</span>'+
+    '<label>Tính từ ngày (ngày đầu tiên có video bộ sưu tập)</label><input id="ca" type="date" value="'+e(s.collection_anchor||'')+'">'+
     '<label>Tạm dừng</label><label style="margin:0;font-weight:400"><input type="checkbox" id="pause" '+(s.paused?'checked':'')+'> Tạm dừng làm và đăng video</label>'+
     '<p><button class="act" onclick="saveSettings()">Lưu cài đặt</button></p><hr style="border:0;border-top:1px solid #f3e6e9;margin:18px 0"><b>Đổi mật khẩu</b><label>Mật khẩu hiện tại</label><input id="pw0" type="password" style="width:100%"><label>Mật khẩu mới (≥ 10 ký tự)</label><input id="pw1" type="password" style="width:100%"><p><button class="act" onclick="changePw()">Đổi mật khẩu</button></p>'+
-    '<p class="mute">Claude chạy mỗi ngày: đồng bộ folder mới trên Drive, lấp đầy 10 bài sắp đăng (ưu tiên sản phẩm chưa đăng, hết thì quay vòng mã đăng lâu nhất), dựng video và hẹn đăng trong các khung giờ trên.</p></div>';
+    '<p class="mute">Claude chạy mỗi ngày lúc 05:13: đồng bộ folder mới trên Drive, lấp đầy 10 bài sắp đăng (ưu tiên sản phẩm chưa đăng, hết thì quay vòng mã đăng lâu nhất), dựng video và hẹn đăng trong các khung giờ trên. Mỗi khung giờ 1 video/ngày, dùng N khung đầu tiên với N = số video mỗi ngày.</p><p class="mute"><b>Khi đổi cài đặt:</b> bài đã dựng hoặc đã hẹn đăng giữ nguyên giờ cũ; bài chưa dựng và các ngày mới sẽ theo cài đặt mới từ lần chạy kế tiếp. Không cần báo Claude.</p></div>';
   }
 }
 var period='week',PL={day:'Hôm nay',week:'7 ngày',month:'30 ngày'},PREV={day:'so với hôm qua',week:'so với 7 ngày trước'};
@@ -162,7 +164,7 @@ function saveName(c,v){api('/products/'+c,{method:'PATCH',body:JSON.stringify({n
 function toggle(c,on){api('/products/'+c,{method:'PATCH',body:JSON.stringify({enabled:on})}).then(function(){toast(on?'Đã bật':'Đã tắt');load()}).catch(function(x){toast(x.message)})}
 function replan(){api('/replan',{method:'POST',body:JSON.stringify({day:D.today.day})}).then(function(){toast('Đã chọn lại');load()}).catch(function(x){toast(x.message)})}
 function saveSettings(){var pl=[];if(document.getElementById('ptt').checked)pl.push('tiktok');if(document.getElementById('pfb').checked)pl.push('facebook');if(document.getElementById('pth').checked)pl.push('threads');
-  api('/settings',{method:'PUT',body:JSON.stringify({videos_per_day:Number(document.getElementById('vpd').value),post_times:document.getElementById('pt').value.split(',').map(function(x){return x.trim()}).filter(Boolean),platforms:pl,paused:document.getElementById('pause').checked})})
+  api('/settings',{method:'PUT',body:JSON.stringify({videos_per_day:Number(document.getElementById('vpd').value),post_times:document.getElementById('pt').value.split(',').map(function(x){return x.trim()}).filter(Boolean),platforms:pl,paused:document.getElementById('pause').checked,collection_every:Number(document.getElementById('ce').value),collection_anchor:document.getElementById('ca').value||undefined})})
   .then(function(){toast('Đã lưu');load()}).catch(function(x){toast(x.message)})}
 function changePw(){api('/password',{method:'POST',body:JSON.stringify({current:document.getElementById('pw0').value,next:document.getElementById('pw1').value})}).then(function(){toast('Đã đổi mật khẩu, đăng nhập lại nhé');setTimeout(function(){location.href='/login'},1200)}).catch(function(x){toast(x.message)})}
 load();

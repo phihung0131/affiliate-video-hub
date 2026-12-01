@@ -62,3 +62,10 @@ test('ngày có video bộ sưu tập', () => {
   assert.ok(!isCollectionDay('2026-12-05', 0, '2026-12-05'));
   assert.ok(isCollectionDay('2026-12-09', 1, '2026-12-05'));
 });
+
+import { windowContaining } from '../src/logic.js';
+test('giờ nằm trong khung', () => {
+  assert.equal(windowContaining('12:35', ['12:00-13:00', '19:00-20:00']), 0);
+  assert.equal(windowContaining('19:00', ['12:00-13:00', '19:00-20:00']), 1);
+  assert.equal(windowContaining('07:55', ['12:00-13:00', '19:00-20:00']), -1);
+});
