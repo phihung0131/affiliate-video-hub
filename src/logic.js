@@ -101,6 +101,13 @@ export function windowIndexOf(slot, times) {
   return best;
 }
 
+/** Ngày có video bộ sưu tập: cách `every` ngày 1 lần, tính từ ngày mốc `anchor` (every=0 → tắt) */
+export function isCollectionDay(day, every, anchor) {
+  if (!every || !anchor) return false;
+  const d = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(anchor + 'T00:00:00Z')) / 864e5);
+  return ((d % every) + every) % every === 0;
+}
+
 export const POST_STATUSES = ['planned', 'rendered', 'scheduled', 'posted', 'failed', 'skipped'];
 
 // ---------- thống kê lượt tìm ----------

@@ -1,9 +1,9 @@
 ---
 name: affiliate-daily-video
-description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels + Threads) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng ngày (lấp đầy 10 bài sắp đăng, 3 bài/ngày), khi chạy thủ công, hoặc khi cần làm video cho một mã sản phẩm.
+description: Dựng và hẹn đăng video affiliate quần áo cho kênh @dieplam1403 (TikTok + Facebook Reels + Threads) theo đúng chuẩn kênh. Dùng cho lịch chạy hằng ngày (lấp đầy 10 bài sắp đăng theo số bài/ngày và khung giờ cài trên server), khi chạy thủ công, hoặc khi cần làm video cho một mã sản phẩm.
 ---
 
-# Video affiliate — lấp đầy 10 slot Buffer, 3 bài/ngày — @dieplam1403
+# Video affiliate — lấp đầy 10 slot Buffer theo lịch trên server — @dieplam1403
 
 Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng watermark, cùng kiểu caption. Không tự sáng tạo khác chuẩn dưới đây.
 
@@ -13,9 +13,9 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
 - Drive: thư mục sản phẩm `Tài nguyên` = `1WwVKHXs1vzBZUBRKdzBOrKzWTlXnDmZt`; nhạc `Nhạc nền` = `13jxDIm6ijvlG5OsqoUtCWOWnuPYRyPjW`; video đã làm lưu vào folder `Video đã làm` trong thư mục gốc `1QRXaXluGn7iAVVRSHybHWACTDF3ghnV_` (tạo nếu chưa có)
 - Buffer: organization `69f9e4ce3d97943c0b490d45`; TikTok `6b085e8c8541f09ecbb20614`; Facebook Page `6b085eeb8541f09ecbb20a01`; Threads `6b0861828541f09ecbb22326`
 - Múi giờ: Asia/Ho_Chi_Minh (+07:00)
-- Lịch đăng: `settings.videos_per_day` (3) bài/ngày, mỗi khung giờ trong `settings.post_times` 1 bài — mặc định Sáng `07:00-08:00`, Trưa `12:00-13:00`, Tối `19:00-21:00`; server tự chọn giờ ngẫu nhiên trong khung (làm tròn 5 phút) và ghi vào `slot`.
+- Lịch đăng: LUÔN đọc từ server, không tự đặt giờ. `settings.videos_per_day` bài/ngày, mỗi khung giờ trong `settings.post_times` 1 bài (hiện tại 2 bài: Trưa `12:00-13:00`, Tối `19:00-20:00`); server tự chọn giờ ngẫu nhiên trong khung (làm tròn 5 phút) và ghi vào `slot`.
 - Buffer gói Free giữ tối đa **10 bài hẹn / kênh** → mỗi lượt chạy chỉ lấp hàng chờ cho đủ 10 (tính cả video bộ sưu tập).
-- Ngoài 3 video đơn/ngày còn **1 video bộ sưu tập/ngày** (TikTok + Facebook, không Threads), giờ đăng ngẫu nhiên 17:30–18:30, gắn nhãn Buffer `bo-suu-tap` = `6b0d56247b482bded42ceb53`.
+- **Video bộ sưu tập** (TikTok + Facebook, không Threads) CHIẾM 1 slot trong lịch: cứ `settings.collection_every` ngày 1 lần (tính từ `settings.collection_anchor`), server dành khung giờ CUỐI ngày cho nó thay video đơn. Server tạo và quản lý bằng bảng `collections` (trả về trong `fill.collections`), giờ đăng là `slot` của item. Gắn nhãn Buffer `bo-suu-tap` = `6b0d56247b482bded42ceb53`.
 - Sổ phong cách: file `style_catalog.json` trong thư mục gốc Drive (tìm bằng `title = 'style_catalog.json' and parentId = '1QRX…'`, lấy bản mới nhất).
 
 ## Quy trình
@@ -25,10 +25,10 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
    - `GET $WORKER/api/bot/products` để biết folder nào đã có mã.
    - Với folder **mới**: đọc `name.txt` và `link.txt`; viết `name` gọn (xem "Làm gọn tên").
    - `POST $WORKER/api/bot/sync` với `{"folders":[{folder_id, folder_name, created_at, link, name_raw, name?}]}` cho **tất cả** folder. Mã do server cấp, tăng dần theo `createdTime`, không bao giờ tự đặt mã.
-3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<3 ngày trước>&days=4&create=0` (chỉ đọc, không tạo lịch) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"` (server tự tăng số lần đăng). Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`.
-4. **Lấp đầy hàng chờ (idempotent)**: trước tiên đếm bài bộ sưu tập đang hẹn trên TikTok (`list_posts` status `scheduled`, `tagIds:["6b0d56247b482bded42ceb53"]`) = `C`, rồi `GET $WORKER/api/bot/fill?target=<10 − C − 1>` (chừa 1 chỗ cho video bộ sưu tập của ngày mai nếu chưa có; xem mục "Video bộ sưu tập"). Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (kiểm tra `list_posts` status `scheduled` từng kênh: bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
+3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<3 ngày trước>&days=4&create=0` (chỉ đọc, không tạo lịch) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"` (server tự tăng số lần đăng). Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`. Làm tương tự cho `collection` của từng ngày (`PATCH /api/bot/collections/<id>`).
+4. **Lấp đầy hàng chờ (idempotent)**: `GET $WORKER/api/bot/fill?target=10` — server đếm cả video đơn lẫn video bộ sưu tập. Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (kiểm tra `list_posts` status `scheduled` từng kênh: bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
    - Server: bài `planned`/`rendered` đã quá giờ → tự `skipped`; đếm bài sắp đăng (`planned`/`rendered`/`scheduled`); thiếu bao nhiêu thì tạo thêm vào các khung giờ còn trống, từ hôm nay (khung phải cách giờ chạy ≥ 60 phút) sang các ngày sau; mỗi khung 1 bài/ngày; chọn sản phẩm chưa đăng trước, hết thì quay vòng mã đăng lâu nhất; mã đang chờ đăng không bị chọn lại.
-   - Kết quả: `todo` = các bài cần làm (planned/rendered), `scheduled` = đã hẹn xong, `created` = bài vừa tạo. Nếu `settings.paused` thì không tạo mới.
+   - Kết quả: `todo` = các bài cần làm (planned/rendered), `scheduled` = đã hẹn xong, `created` = bài vừa tạo; `collections.todo` / `collections.scheduled` = video bộ sưu tập (làm theo mục "Video bộ sưu tập"). Nếu `settings.paused` thì không tạo mới.
    - Làm lần lượt mọi item trong `todo`. Item `rendered` đã có `video_file_id` thì không dựng lại, tải video từ Drive rồi làm tiếp từ bước 6. Item `failed` của ngày sắp tới: thử lại.
    - Chạy nhiều lần trong ngày không tạo trùng: luôn dựa vào trạng thái trên server.
 5. **Với mỗi item cần làm** (theo thứ tự ngày rồi `slot`):
@@ -95,8 +95,8 @@ Mọi video phải đồng nhất: cùng màu, cùng intro scrapbook, cùng wate
       Chỉ đăng lên nền tảng có trong `settings.platforms` (`tiktok`, `facebook`, `threads`). Nếu `dueAt` đã qua thì dùng `mode: shareNext`.
    8. `PATCH $WORKER/api/bot/posts/<id>` với `{status:"scheduled", caption, video_file_id, tiktok_ref, facebook_ref, threads_ref, name}` (ref = id post Buffer). Lỗi ở bước nào thì `{status:"failed", error:"<ngắn gọn>"}` rồi làm item tiếp theo.
 
-## Video bộ sưu tập (1 video/ngày, chọn đồ có lý do — KHÔNG bốc đại)
-Làm SAU khi xong các video đơn. Mục tiêu: luôn có video bộ sưu tập cho **hôm nay (nếu giờ đăng còn ≥ 60 phút)** và **ngày mai**; ngày nào đã có bài gắn nhãn `bo-suu-tap` trên TikTok thì bỏ qua. Không để kênh nào vượt 10 bài hẹn (thiếu chỗ thì chỉ làm ngày mai).
+## Video bộ sưu tập (chiếm 1 slot do server xếp, chọn đồ có lý do — KHÔNG bốc đại)
+Làm SAU khi xong các video đơn, cho từng item trong `fill.collections.todo` (có `id`, `day`, `slot`). Không tự thêm video bộ sưu tập ngoài danh sách này. Chống trùng: `list_posts` có nhãn `bo-suu-tap` đúng giờ `<day>T<slot>` thì dùng lại id, chỉ PATCH server.
 
 ### A. Cập nhật sổ phong cách
 1. Tải `style_catalog.json` (Drive, thư mục gốc). Cấu trúc: `products{<code>: {...}}` và `collections[]` (lịch sử: `{day, theme, codes, hook}`).
@@ -140,8 +140,9 @@ Chọn 1 chủ đề **chưa dùng trong 7 ngày gần nhất** (xem `collection
   #outfit #phoidoxinh #thoitrangnu #<tag chủ đề> #<tag chủ đề>
   ```
   (đúng 5 hashtag; tag chủ đề vd `#outfitmoingay #didilam #outfithenho #outfitditiec #outfitmualanh`). Cấm giá, "link ở bio", bịa công dụng.
-- Buffer `create_post` TikTok + Facebook (`metadata.facebook.type: "reel"`), `mode: customScheduled`, `dueAt: <day>T<17:30–18:30 ngẫu nhiên, làm tròn 5 phút>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`, `tagIds: ["6b0d56247b482bded42ceb53"]`. Chống trùng: trước khi tạo, `list_posts` có nhãn này cùng ngày thì bỏ qua.
-- Thêm `{day, theme, codes, hook}` vào `collections` (giữ 30 mục gần nhất) và ghi lại sổ (bước A.3).
+- Buffer `create_post` TikTok + Facebook (`metadata.facebook.type: "reel"`), `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00` (đúng `slot` của item), `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`, `tagIds: ["6b0d56247b482bded42ceb53"]`. Chống trùng: trước khi tạo, `list_posts` có nhãn này cùng ngày thì bỏ qua.
+- `PATCH $WORKER/api/bot/collections/<id>` với `{status:"scheduled", theme, codes:"0003,0011,…", caption, video_file_id, tiktok_ref, facebook_ref}`; lỗi thì `{status:"failed", error}`.
+- Thêm `{day, theme, codes, hook}` vào `collections` của sổ phong cách (giữ 30 mục gần nhất) và ghi lại sổ (bước A.3).
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.

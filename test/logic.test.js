@@ -53,3 +53,12 @@ test('khung giờ ngẫu nhiên', async () => {
   assert.equal(windowIndexOf('19:30', T), 2); assert.equal(windowIndexOf('11:00', T), 1);
   assert.throws(() => normalizeTimes(['21:00-19:00']));
 });
+
+import { isCollectionDay } from '../src/logic.js';
+test('ngày có video bộ sưu tập', () => {
+  assert.ok(isCollectionDay('2026-12-05', 2, '2026-12-05'));
+  assert.ok(!isCollectionDay('2026-12-06', 2, '2026-12-05'));
+  assert.ok(isCollectionDay('2026-12-03', 2, '2026-12-05'));
+  assert.ok(!isCollectionDay('2026-12-05', 0, '2026-12-05'));
+  assert.ok(isCollectionDay('2026-12-09', 1, '2026-12-05'));
+});
