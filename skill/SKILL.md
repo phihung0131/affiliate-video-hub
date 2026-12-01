@@ -19,7 +19,7 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
 - Múi giờ: Asia/Ho_Chi_Minh (+07:00)
 - Lịch đăng: LUÔN đọc từ server, không tự đặt giờ. `settings.videos_per_day` bài/ngày, dùng `videos_per_day` khung đầu tiên trong `settings.post_times`, mỗi khung 1 bài; server tự chọn giờ ngẫu nhiên trong khung (làm tròn 5 phút) và ghi vào `slot`. Chủ kênh đổi cài đặt trên trang web quản lý; server tự áp dụng: bài đã dựng/đã hẹn giữ nguyên, bài chưa dựng không còn hợp lệ bị xoá và lập lại khi gọi `fill` (xem `fill.pruned`). Không bao giờ tự dời giờ bài đã hẹn trên Buffer.
 - Buffer gói Free giữ tối đa **10 bài hẹn / kênh** → mỗi lượt chạy chỉ lấp hàng chờ cho đủ 10 (tính cả video bộ sưu tập).
-- **Video bộ sưu tập** (TikTok + Facebook, không Threads) CHIẾM 1 slot trong lịch: cứ `settings.collection_every` ngày 1 lần (tính từ `settings.collection_anchor`), server dành khung giờ CUỐI ngày cho nó thay video đơn. Server tạo và quản lý bằng bảng `collections` (trả về trong `fill.collections`), giờ đăng là `slot` của item. Gắn nhãn Buffer `bo-suu-tap` = `6b0d56247b482bded42ceb53`.
+- **Video bộ sưu tập** (TikTok + Facebook + Threads) CHIẾM 1 slot trong lịch: cứ `settings.collection_every` ngày 1 lần (tính từ `settings.collection_anchor`), server dành khung giờ CUỐI ngày cho nó thay video đơn. Server tạo và quản lý bằng bảng `collections` (trả về trong `fill.collections`), giờ đăng là `slot` của item. Gắn nhãn Buffer `bo-suu-tap` = `6b0d56247b482bded42ceb53`.
 - Sổ phong cách: file `style_catalog.json` trong thư mục gốc Drive (tìm bằng `title = 'style_catalog.json' and parentId = '1QRX…'`, lấy bản mới nhất).
 
 ## Quy trình
@@ -153,8 +153,12 @@ Chọn 1 chủ đề **chưa dùng trong 7 ngày gần nhất** (xem `collection
   #outfit #phoidoxinh #thoitrangnu #<tag chủ đề> #<tag chủ đề>
   ```
   (đúng 5 hashtag; tag chủ đề vd `#outfitmoingay #didilam #outfithenho #outfitditiec #outfitmualanh`). Cấm giá, "link ở bio", "giỏ hàng", "mua ngay", bịa công dụng.
-- Buffer `create_post` TikTok + Facebook (`metadata.facebook.type: "reel"`), `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00` (đúng `slot` của item), `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`, `tagIds: ["6b0d56247b482bded42ceb53"]`. Chống trùng: trước khi tạo, `list_posts` có nhãn này cùng ngày thì bỏ qua.
-- `PATCH $WORKER/api/bot/collections/<id>` với `{status:"scheduled", theme, codes:"0003,0011,…", caption, video_file_id, tiktok_ref, facebook_ref}`; lỗi thì `{status:"failed", error}`.
+- Buffer `create_post` TikTok + Facebook (`metadata.facebook.type: "reel"`), `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00` (đúng `slot` của item), `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`, `tagIds: ["6b0d56247b482bded42ceb53"]`. Chống trùng: trước khi tạo, `list_posts` có nhãn này cùng ngày (theo từng kênh) thì bỏ qua.
+- **Threads** (cùng `dueAt`, cùng nhãn): đăng VIDEO bộ sưu tập (không cắt ảnh) + 1 reply ghi link từng set.
+  - Hook Threads: 1 câu kiểu gen Z hỏi ý kiến theo chủ đề, ≤ 150 ký tự, không chép caption TikTok, không quảng cáo (vd "Trời lạnh mà vẫn muốn xinh thì mấy bà chọn set số mấy? 🧣").
+  - Reply: dòng đầu `Mã + link từng set nè 👇`, sau đó mỗi set 1 dòng `SET <n> · <tên ngắn> · mã <code>` rồi xuống dòng là link Shopee (`link` trong `GET $WORKER/api/bot/products`, dạng s.shopee.vn ~30 ký tự). Nhãn khớp với video (`THỨ 2`… nếu là tuần). Tổng ≤ 500 ký tự — vượt thì rút gọn tên, bỏ tên chứ KHÔNG bỏ mã/link. Không "giỏ hàng", "mua ngay", giá.
+  - `create_post` channel Threads: `text` = hook, `assets` = `[{video:{url}}]`, `tagIds` nhãn bộ sưu tập, `metadata.threads = {type:"post", topic:"<topic ngắn, vd Mùa đông / Công sở / Hẹn hò / OOTD>", thread:[{text: hook, assets:[{video:{url}}]}, {text: reply}]}`. Không dùng `linkAttachment` (nhiều link nên để link trong chữ, Threads tự gắn link).
+- `PATCH $WORKER/api/bot/collections/<id>` với `{status:"scheduled", theme, codes:"0003,0011,…", caption, video_file_id, tiktok_ref, facebook_ref, threads_ref}`; lỗi thì `{status:"failed", error}`. Threads lỗi riêng thì vẫn `scheduled` nhưng ghi `error:"threads: <lý do>"`.
 - Thêm `{day, theme, codes, hook}` vào `collections` của sổ phong cách (giữ 30 mục gần nhất) và ghi lại sổ (bước A.3).
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
@@ -192,5 +196,5 @@ Caption nối tiếp giọng review trong video: ngắn, nói chuyện như bạ
 
 ## Báo cáo cuối lượt
 Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số bài đang chờ đăng / 10, ký tự ElevenLabs đã dùng trong lượt (tổng `chars`), bảng các bài sắp đăng: ngày → giờ → mã → mẫu (review, hoặc v2 nếu dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).
-Thêm dòng video bộ sưu tập: ngày → giờ → chủ đề → các mã (kèm 1 câu lý do chọn) → trạng thái; số mã mới được thêm vào sổ phong cách.
+Thêm dòng video bộ sưu tập: ngày → giờ → chủ đề → các mã (kèm 1 câu lý do chọn) → trạng thái từng kênh (TikTok/FB/Threads); số mã mới được thêm vào sổ phong cách.
 Không bao giờ in key (BOT_KEY, ELEVENLABS_API_KEY) ra báo cáo.

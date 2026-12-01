@@ -293,7 +293,7 @@ async function updateCollection(db, id, input) {
   if (!c) throw new HttpError('Không có video bộ sưu tập', 404);
   if (input.status !== undefined && !POST_STATUSES.includes(input.status)) throw new HttpError('status không hợp lệ');
   const fields = [], vals = [];
-  for (const k of ['status', 'theme', 'codes', 'caption', 'video_file_id', 'tiktok_ref', 'facebook_ref', 'error']) {
+  for (const k of ['status', 'theme', 'codes', 'caption', 'video_file_id', 'tiktok_ref', 'facebook_ref', 'threads_ref', 'error']) {
     if (input[k] !== undefined) { fields.push(`${k}=?`); vals.push(input[k] === null ? null : String(input[k]).slice(0, 4000)); }
   }
   if (input.day !== undefined) {
