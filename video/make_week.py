@@ -4,7 +4,7 @@
 Cấu trúc (~15s, khớp nhịp nhạc):
   mở    lưới 7 ô (4 trên, 3 dưới) + hook 2 dòng
   ngày  mỗi ngày 1 cảnh ~1.6s: nhãn to "THỨ 2" + dòng "Đi làm · Mã 0008"
-  cuối  bảng 7 dòng: ngày → tên set → mã, câu hỏi + "Giỏ hàng ở trang cá nhân"
+  cuối  bảng 7 dòng: ngày → tên set → mã, câu hỏi (không che mặt, không dòng giỏ hàng trừ khi bật cờ)
 
 --days là file JSON: [{"label":"THỨ 2" (hoặc "SET 1"…),"dir":"/tmp/p0008","code":"0008","name":"Sơ mi lụa","when":"Đi làm",
                        "clip":"v1","frac":0.5,"zoom":1.12}, ...]  (clip/frac/zoom tuỳ chọn)
@@ -29,6 +29,8 @@ ap.add_argument("--hook2", required=True)
 ap.add_argument("--endq", default="Bà thích ngày nào nhất?")
 ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
+ap.add_argument("--face-cover", action="store_true", help="dán sticker che mặt (mặc định KHÔNG che, lộ mặt người mẫu)")
+ap.add_argument("--cart-line", action="store_true", help="hiện dòng \"Giỏ hàng ở trang cá nhân\" ở thẻ cuối (mặc định tắt)")
 a = ap.parse_args()
 DAYS = json.load(open(a.days))
 for _d in DAYS:
@@ -147,6 +149,8 @@ class Tracker:
         return self.tracks
 tracker = Tracker(); _stk = {}
 def put_stickers(im, tracks):
+    if not a.face_cover:
+        return
     for cx, cy, s, _ in tracks:
         size = int(s * 1.75); size -= size % 4
         if size < 16: continue
@@ -200,9 +204,12 @@ for kind, idx, dur in plan:
                 pw = (W - gap * (len(row) + 1)) // len(row)
                 for c in range(len(row)):
                     fr = zoom(srcs[k][i], 1.15, .45)
-                    sc = ph / H; small = cv2.resize(fr, (int(W * sc), ph), interpolation=cv2.INTER_AREA)
-                    cx = small.shape[1] // 2; x = gap + c * (pw + gap); yy = top + r * (ph + gap)
-                    canvas[yy:yy + ph, x:x + pw] = small[:, max(0, cx - pw // 2): max(0, cx - pw // 2) + pw]
+                    sc = max(ph / H, pw / W)   # phủ kín ô (hàng ít ô thì ô rộng hơn khung)
+                    small = cv2.resize(fr, (max(pw, int(W * sc + .5)), max(ph, int(H * sc + .5))), interpolation=cv2.INTER_AREA)
+                    cx = small.shape[1] // 2; cy = int(small.shape[0] * .42)
+                    y0 = max(0, min(small.shape[0] - ph, cy - ph // 2))
+                    x = gap + c * (pw + gap); yy = top + r * (ph + gap)
+                    canvas[yy:yy + ph, x:x + pw] = small[y0:y0 + ph, cx - pw // 2: cx - pw // 2 + pw]
                     k += 1
             frame = grade(canvas)
             im = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).convert("RGBA")
@@ -240,8 +247,9 @@ for kind, idx, dur in plan:
                 dr.text((64 + tagw, yy + 16), dd["name"], font=f2, fill=INK + (a_,))
                 code = f"Mã {dd['code']}"; l, t_, r_, b_ = f2.getbbox(code)
                 dr.text((W - 64 - (r_ - l), yy + 16), code, font=f2, fill=ROSE + (a_,))
-            t3 = pill("Giỏ hàng ở trang cá nhân", 38, fg=(255, 255, 255), bg=PINK, alpha=255)
-            im.alpha_composite(t3, ((W - t3.width) // 2, y0 + len(DAYS) * row_h + 24))
+            if a.cart_line:
+                t3 = pill("Giỏ hàng ở trang cá nhân", 38, fg=(255, 255, 255), bg=PINK, alpha=255)
+                im.alpha_composite(t3, ((W - t3.width) // 2, y0 + len(DAYS) * row_h + 24))
         im.alpha_composite(WM)
         proc.stdin.write(np.asarray(im.convert("RGB")).tobytes()); fidx += 1
     t_acc += dur

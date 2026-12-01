@@ -33,6 +33,8 @@ for k in ["dir", "music", "code", "out", "hook1", "hook2", "info"]:
 ap.add_argument("--colors", default="", help="vùng ảnh sản phẩm có các màu: x0,y0,x1,y1 (bỏ trống = cả ảnh)")
 ap.add_argument("--trip", default="0.12,0.80,0.62", help="tỉ lệ vị trí lấy khung cho 3 ô mở đầu (v1,v2,v3)")
 ap.add_argument("--endq", default="Bà chọn màu nào?", help="câu hỏi ở thẻ cuối (SP 1 màu: \"Bà chấm mấy điểm?\")")
+ap.add_argument("--face-cover", action="store_true", help="dán sticker che mặt (mặc định KHÔNG che)")
+ap.add_argument("--cart-line", action="store_true", help="hiện dòng \"Giỏ hàng ở trang cá nhân\" (mặc định tắt)")
 ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
 a = ap.parse_args()
@@ -203,6 +205,8 @@ class Tracker:
 tracker = Tracker()
 _stk = {}
 def put_stickers(im, tracks):
+    if not a.face_cover:
+        return
     for cx, cy, s, _ in tracks:
         size = int(s * 1.75); size -= size % 4
         if size < 20:
@@ -323,8 +327,9 @@ for kind, clip, frac, d, z0, z1, cyf, text in plan:
             im.alpha_composite(t1, ((W - t1.width) // 2, 170))
             t2 = pill(f"Mã {a.code}", 60, fg=(255, 255, 255), bg=PINK, alpha=255)
             im.alpha_composite(t2, ((W - t2.width) // 2, 300 + th + 60))
-            t3 = pill("Giỏ hàng ở trang cá nhân", 38, fg=ROSE)
-            im.alpha_composite(t3, ((W - t3.width) // 2, 300 + th + 60 + t2.height - 6))
+            if a.cart_line:
+                t3 = pill("Giỏ hàng ở trang cá nhân", 38, fg=ROSE)
+                im.alpha_composite(t3, ((W - t3.width) // 2, 300 + th + 60 + t2.height - 6))
         im.alpha_composite(WM)
         proc.stdin.write(np.asarray(im.convert("RGB")).tobytes())
         frame_idx += 1
