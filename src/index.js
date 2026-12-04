@@ -154,7 +154,8 @@ async function getWeek(db, start, days, create = true) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new HttpError('start phải dạng YYYY-MM-DD');
   days = Math.min(Math.max(parseInt(days || '7', 10) || 7, 1), 14);
   const out = [];
-  for (let i = 0; i < days; i++) out.push(await getQueue(db, addDays(start, i), { create }));
+  if (create) for (let i = 0; i < days; i++) out.push(await getQueue(db, addDays(start, i), { create }));
+  else out.push(...await Promise.all(Array.from({ length: days }, (_, i) => getQueue(db, addDays(start, i), { create: false }))));
   return { start, days: out.map(({ day, items, collection }) => ({ day, items, collection })), settings: s };
 }
 
@@ -571,13 +572,13 @@ async function route(request, env) {
       const s = await getSettings(db);
       const today = todayIn(s.timezone);
       const [products, posts, searches, queue, week, cols, byCode, todaySearch, fb] = await Promise.all([
-        listProducts(db), listPosts(db, 300), searchStats(db), getQueue(db, today, { create: false }), getWeek(db, today, 7, false),
+        listProducts(db), listPosts(db, 300), searchStats(db), null, getWeek(db, today, 7, false),
         db.prepare('SELECT * FROM collections ORDER BY day DESC LIMIT 60').all(),
         db.prepare('SELECT code, SUM(counted) n FROM searches WHERE found=1 GROUP BY code').all(),
         db.prepare('SELECT COALESCE(SUM(counted),0) n FROM searches WHERE at>=?').bind(iso(Math.floor((Date.now() + VN) / 86400_000) * 86400_000 - VN)).first(),
         fbStatus(db),
       ]);
-      return json({ user: user.email, settings: s, products, posts, searches, today: queue, upcoming: week.days,
+      return json({ user: user.email, settings: s, products, posts, searches, today: queue || week.days[0], upcoming: week.days,
         collections: cols.results, search_by_code: Object.fromEntries(byCode.results.map((r) => [r.code, r.n])),
         searches_today: todaySearch?.n || 0, fb });
     }
