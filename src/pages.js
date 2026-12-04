@@ -103,7 +103,7 @@ label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}.row{displa
 <main><nav id="tabs"></nav><div id="view">Đang tải…</div></main><div class="toast" id="toast"></div>
 <script>
 var D=null,tab='today';
-var TABS={today:'Hôm nay',products:'Sản phẩm',posts:'Lịch sử đăng',searches:'📊 Thống kê',settings:'Cài đặt'};
+var TABS={today:'Hôm nay',products:'Sản phẩm',posts:'Lịch sử đăng',searches:'📊 Thống kê',fb:'💬 Facebook',settings:'Cài đặt'};
 function e(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(t){var x=document.getElementById('toast');x.textContent=t;x.style.display='block';setTimeout(function(){x.style.display='none'},2500)}
 function api(p,o){o=o||{};o.headers={'content-type':'application/json'};return fetch('/api/admin'+p,o).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||r.status);return d})})}
@@ -127,6 +127,7 @@ function render(){
     v.innerHTML='<div class="card wrap"><table><tr><th>Ngày</th><th>Giờ</th><th>Mã</th><th>Sản phẩm</th><th>Trạng thái</th><th>Caption</th></tr>'+D.posts.map(function(i){return '<tr><td>'+e(i.day)+'</td><td>'+e(i.slot)+'</td><td class="code">'+e(i.code)+'</td><td>'+e(i.name||i.folder_name)+'</td><td>'+pill(i.status)+'</td><td class="mute" style="max-width:320px">'+e(i.caption||'')+'</td></tr>'}).join('')+'</table></div>';
   }
   if(tab=='searches'){ v.innerHTML='<div id="dash">Đang tải thống kê…</div>'; loadStats(); }
+  if(tab=='fb'){ v.innerHTML='<div id="fbv">Đang tải…</div>'; loadFb(); }
   if(tab=='settings'){
     v.innerHTML='<div class="card"><label>Số video mỗi ngày</label><input id="vpd" type="number" min="0" max="10" value="'+s.videos_per_day+'">'+
     '<label>Khung giờ đăng (cách nhau bằng dấu phẩy, giờ Việt Nam). Ví dụ 07:00-08:00 = đăng ngẫu nhiên trong khung; 19:30 = giờ cố định</label><input id="pt" style="width:100%" value="'+e(s.post_times.join(', '))+'">'+
@@ -160,6 +161,38 @@ function dash(S){
   (S.missed.length?'<div class="card"><b>Mã khách tìm nhưng không có</b><table><tr><th>Mã</th><th>Lượt</th><th>Lần cuối</th></tr>'+S.missed.map(function(r){return '<tr><td class="code">'+e(r.code)+'</td><td>'+r.n+'</td><td class="mute">'+vnTime(r.last)+'</td></tr>'}).join('')+'</table></div>':'')+
   '<div class="card wrap"><b>Nhật ký gần nhất</b> <span class="mute">(✓ tính lượt · ↺ trùng trong 30p · 🤖 bot)</span><table><tr><th>Thời gian</th><th>Mã</th><th>Sản phẩm</th><th>Khách</th><th>Nguồn</th><th>Tính</th></tr>'+S.recent.map(function(r){return '<tr><td class="mute">'+vnTime(r.at)+'</td><td class="code">'+e(r.code)+'</td><td>'+(r.found?e(r.name||''):'<span class="mute">không có</span>')+'</td><td class="mute">'+(r.v?'#'+e(r.v):'—')+'</td><td class="mute">'+e(r.source||'')+'</td><td>'+(r.bot?'🤖':r.counted?'✓':'↺')+'</td></tr>'}).join('')+'</table></div>';
 }
+var EXPLORER='https://developers.facebook.com/tools/explorer/?method=GET&path=me%2Faccounts%3Ffields%3Did%2Cname%2Caccess_token&version=v23.0';
+function loadFb(){api('/fb').then(fbView).catch(function(x){var d=document.getElementById('fbv');if(d)d.textContent='Lỗi: '+x.message})}
+function fbView(F){
+  var el=document.getElementById('fbv');if(!el)return;
+  var st=F.connected?'<p>✅ Đã kết nối Page <b>'+e(F.page_name||F.page_id)+'</b> <span class="mute">('+e(F.page_id)+')</span> · token '+(F.expires=='never'?'<b>không hết hạn</b>':'hết hạn <b>'+vnTime(F.expires)+'</b> — nên dán lại kèm App Secret để có token vĩnh viễn')+'</p>'
+    :'<p>⚪ Chưa kết nối. Làm 3 bước bên dưới (khoảng 3 phút).</p>';
+  if(F.last_run)st+='<p class="mute">Lần chạy gần nhất: '+vnTime(F.last_run.at)+' · bài ngày '+e(F.last_run.day)+' · đã bình luận '+F.last_run.commented+' · không tìm thấy '+F.last_run.missing+' · lỗi '+F.last_run.errors+'</p>';
+  var step='margin:8px 0;padding:10px 12px;background:var(--cream);border-radius:10px';
+  el.innerHTML='<div class="card"><b>Bình luận link sản phẩm vào Reel Facebook hôm qua</b><p class="mute">Mỗi sáng khi Claude chạy, Worker tự bình luận link Shopee vào các Reel đã đăng HÔM QUA (đăng trễ để không bị bóp tương tác). Video đơn: 1 link; bộ sưu tập: link từng set trong 1 bình luận. Mỗi bài chỉ bình luận 1 lần.</p>'+st+'</div>'+
+  '<div class="card"><b>Kết nối Page (chỉ làm 1 lần)</b>'+
+  '<div style="'+step+'"><b>① Có ứng dụng Meta chưa?</b> Chưa có thì bấm tạo: chọn loại <i>Khác → Doanh nghiệp</i>, đặt tên bất kỳ (vd "dieplam bot").<br><a class="act" style="display:inline-block;margin-top:6px;text-decoration:none" href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noopener">Mở trang tạo ứng dụng ↗</a> <a class="mute" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">(đã có thì xem ở đây)</a></div>'+
+  '<div style="'+step+'"><b>② Tạo token.</b> Bấm nút dưới → ô <i>Meta App</i> chọn ứng dụng ở bước ①. Bấm <i>Add a permission</i> → tick <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_engagement</code>, <code>pages_read_user_content</code> → bấm <b>Generate Access Token</b> → đồng ý, chọn Page của bạn → bấm <b>Submit</b>. Copy chuỗi <code>access_token</code> của Page trong kết quả (hoặc copy token ở ô Access Token phía trên — cũng được).<br><a class="act" style="display:inline-block;margin-top:6px;text-decoration:none" href="'+EXPLORER+'" target="_blank" rel="noopener">Mở Graph API Explorer ↗</a></div>'+
+  '<div style="'+step+'"><b>③ (Nên làm) App ID + App Secret</b> để token <b>không bao giờ hết hạn</b>: trong ứng dụng → <i>Cài đặt ứng dụng → Thông tin cơ bản</i> → copy <i>ID ứng dụng</i> và bấm <i>Hiển thị</i> ở <i>Khoá bí mật</i>. App Secret chỉ dùng 1 lần để đổi token, không lưu lại.<br><a class="act" style="display:inline-block;margin-top:6px;text-decoration:none" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Mở danh sách ứng dụng ↗</a></div>'+
+  '<label>Token (dán ở bước ②)</label><input id="fbt" type="password" style="width:100%" placeholder="EAA…" autocomplete="off">'+
+  '<div class="row"><div style="flex:1;min-width:160px"><label>App ID (bước ③)</label><input id="fba" style="width:100%" autocomplete="off"></div><div style="flex:1;min-width:160px"><label>App Secret (bước ③)</label><input id="fbs" type="password" style="width:100%" autocomplete="off"></div><div style="flex:1;min-width:160px"><label>Page ID (chỉ cần nếu quản lý nhiều Page)</label><input id="fbp" style="width:100%" autocomplete="off"></div></div>'+
+  '<p><button class="act" onclick="fbSave()">Lưu & kiểm tra token</button>'+(F.connected?' <button class="act" style="background:#bbb" onclick="fbDisconnect()">Ngắt kết nối</button>':'')+'</p></div>'+
+  (F.connected?'<div class="card"><b>Chạy thử</b><div class="row" style="margin-top:8px"><input id="fbd" type="date"> <button class="act" onclick="fbRun(true)">Xem trước (không đăng)</button> <button class="act" style="background:var(--rose)" onclick="fbRun(false)">Bình luận ngay</button></div><p class="mute">Để trống ngày = bài hôm qua.</p><pre id="fbo" style="white-space:pre-wrap;font-size:12px;background:var(--cream);padding:10px;border-radius:10px;display:none"></pre></div>':'');
+}
+function fbSave(){var b={token:document.getElementById('fbt').value.trim(),app_id:document.getElementById('fba').value.trim(),app_secret:document.getElementById('fbs').value.trim(),page_id:document.getElementById('fbp').value.trim()};
+  if(!b.token){toast('Dán token trước nhé');return}
+  toast('Đang kiểm tra…');api('/fb',{method:'PUT',body:JSON.stringify(b)}).then(function(F){toast('Đã kết nối '+(F.page_name||F.page_id));fbView(F)}).catch(function(x){toast(x.message);alert(x.message)})}
+function fbDisconnect(){if(!confirm('Ngắt kết nối Facebook?'))return;api('/fb',{method:'PUT',body:JSON.stringify({disconnect:true})}).then(fbView).catch(function(x){toast(x.message)})}
+function fbRun(dry){var d=document.getElementById('fbd').value,o=document.getElementById('fbo');if(!dry&&!confirm('Bình luận thật lên Facebook?'))return;
+  o.style.display='block';o.textContent='Đang chạy…';
+  api('/fb/comment',{method:'POST',body:JSON.stringify({day:d||undefined,dry:dry})}).then(function(r){
+    o.textContent=(dry?'XEM TRƯỚC — chưa đăng gì\\n':'')+'Ngày '+r.day+' · Page '+r.page+'\\n'+(r.already?'Đã bình luận từ trước: '+r.already+'\\n':'')+
+    r.commented.map(function(c){return '\\n✓ '+(c.ref_type=='post'?'mã '+c.code:'Bộ sưu tập '+c.code)+' ('+c.slot+', khớp theo '+(c.how=='caption'?'caption':'giờ đăng')+', reel '+c.video_id+')\\n'+c.message}).join('\\n')+
+    (r.missing.length?'\\n\\n⚠ Không tìm thấy Reel cho: '+r.missing.map(function(m){return (m.ref_type=='post'?'mã ':'BST ')+m.code+' '+m.slot}).join(', '):'')+
+    (r.errors.length?'\\n\\n✗ Lỗi: '+r.errors.map(function(x){return x.code+': '+x.error}).join('\\n'):'')+
+    (!r.commented.length&&!r.missing.length&&!r.errors.length?'\\nKhông có bài nào cần bình luận.':'');
+    if(!dry)loadFb();
+  }).catch(function(x){o.textContent='Lỗi: '+x.message})}
 function saveName(c,v){api('/products/'+c,{method:'PATCH',body:JSON.stringify({name:v})}).then(function(){toast('Đã lưu tên '+c);load()}).catch(function(x){toast(x.message)})}
 function toggle(c,on){api('/products/'+c,{method:'PATCH',body:JSON.stringify({enabled:on})}).then(function(){toast(on?'Đã bật':'Đã tắt');load()}).catch(function(x){toast(x.message)})}
 function replan(){api('/replan',{method:'POST',body:JSON.stringify({day:D.today.day})}).then(function(){toast('Đã chọn lại');load()}).catch(function(x){toast(x.message)})}

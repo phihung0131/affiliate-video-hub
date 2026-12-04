@@ -2,6 +2,7 @@ import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, P
 import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
 import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
+import { FbError, fbStatus, saveToken, commentDay } from './facebook.js';
 
 const JSON_H = { 'content-type': 'application/json; charset=utf-8' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS', 'access-control-allow-headers': 'content-type' };
@@ -519,6 +520,12 @@ async function route(request, env) {
     if (m === 'GET' && sub === '/fill') return json(await fillQueue(db, url.searchParams.get('target') ?? 10));
     if (m === 'GET' && sub === '/queue') return json(await getQueue(db, url.searchParams.get('day')));
     if (m === 'GET' && sub === '/products') return json(await listProducts(db));
+    // Bình luận link vào Reel Facebook đã đăng (mặc định: bài hôm qua). ?dry=1 chỉ xem trước, không đăng.
+    if (m === 'POST' && sub === '/fb-comment') {
+      const s = await getSettings(db);
+      return json(await commentDay(db, env, { day: url.searchParams.get('day') || undefined, dry: url.searchParams.get('dry') === '1', tz: s.timezone }));
+    }
+    if (m === 'GET' && sub === '/fb-status') return json(await fbStatus(db));
     let mm;
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/collections\/(\d+)$/))) return json(await updateCollection(db, Number(mm[1]), await body(request)));
@@ -573,6 +580,12 @@ async function route(request, env) {
       if (e) throw new HttpError(e);
       return json({ ok: true }, 200, { 'set-cookie': logoutCookie });
     }
+    if (m === 'GET' && sub === '/fb') return json(await fbStatus(db));
+    if (m === 'PUT' && sub === '/fb') return json(await saveToken(db, env, await body(request)));
+    if (m === 'POST' && sub === '/fb/comment') {
+      const b = await body(request), s = await getSettings(db);
+      return json(await commentDay(db, env, { day: b.day || undefined, dry: !!b.dry, tz: s.timezone }));
+    }
     if (m === 'POST' && sub === '/replan') return json(await replan(db, (await body(request)).day));
     return err('Not found', 404);
   }
@@ -588,7 +601,7 @@ export default {
     try {
       return await route(request, env);
     } catch (e) {
-      if (e instanceof HttpError) return err(e.message, e.status);
+      if (e instanceof HttpError || e instanceof FbError) return err(e.message, e.status);
       console.error(e);
       return err('Lỗi máy chủ', 500);
     }

@@ -9,6 +9,7 @@ Hệ thống tự động cho kênh affiliate quần áo: **Cloudflare Worker** 
 | `/api/search?code=0007` | khách | API tìm mã; ghi lịch sử (mã, thời gian, thấy/không) — **không lưu IP** |
 | `/admin` | bạn | Trang quản lý (đăng nhập mật khẩu): lịch hôm nay, sản phẩm, lịch sử đăng, thống kê tìm kiếm, cài đặt |
 | `/api/bot/*` | Claude | Đồng bộ folder Drive, lấy lịch ngày, cập nhật trạng thái, tải video tạm (Bearer key) |
+| `/api/bot/fb-comment` | Claude | Bình luận link Shopee vào Reel Facebook đã đăng hôm qua (Graph API, token Page dán ở trang quản lý → tab 💬 Facebook; mỗi bài 1 lần, bảng `fb_comments`) |
 | `/v/<key>.mp4` | Buffer | Link video tạm (tự xoá sau 3 ngày) để Buffer tải về đăng |
 | `video/` | Claude | `make_review.py` (mẫu chuẩn cho video đơn): video review giọng Adam (ElevenLabs, key qua biến `ELEVENLABS_API_KEY`) + hiệu ứng âm thanh, không nhạc, không che mặt, tốc độ 1.25x. `make_video_v2.py`: mẫu ghép nhạc, chỉ dự phòng khi hết credit ElevenLabs. `make_week.py`: video bộ sưu tập 3–7 set ghép nhạc, lộ mặt, chọn đồ theo sổ phong cách `style_catalog.json` trên Drive. Cờ `--face-cover` / `--cart-line` bật lại sticker che mặt / dòng giỏ hàng nếu cần |
 

@@ -30,6 +30,7 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
    - Với folder **mới**: đọc `name.txt` và `link.txt`; viết `name` gọn (xem "Làm gọn tên").
    - `POST $WORKER/api/bot/sync` với `{"folders":[{folder_id, folder_name, created_at, link, name_raw, name?}]}` cho **tất cả** folder. Mã do server cấp, không bao giờ tự đặt mã.
 3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<3 ngày trước>&days=4&create=0` (chỉ đọc) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"`. Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`. Làm tương tự cho `collection` (`PATCH /api/bot/collections/<id>`).
+3b. **Bình luận link vào Reel Facebook HÔM QUA** (đăng trễ 1 ngày để không bị bóp tương tác): `POST $WORKER/api/bot/fb-comment` (không truyền `day` = hôm qua theo giờ VN). Worker tự tìm Reel trên Page, khớp theo caption (`mã <code>` / caption bộ sưu tập) hoặc giờ đăng, rồi bình luận `Link mã <code> nè 👇 <link Shopee>` (bộ sưu tập: link từng set trong 1 bình luận). Idempotent — mỗi bài 1 bình luận. Lỗi 409 "Chưa kết nối Facebook" hoặc token hết hạn → KHÔNG dừng lượt chạy, ghi 1 dòng trong báo cáo (chủ kênh kết nối lại ở trang quản lý → tab 💬 Facebook). Có `missing` (không tìm thấy Reel) thì ghi mã vào báo cáo.
 4. **Lấp đầy hàng chờ (idempotent)**: `GET $WORKER/api/bot/fill?target=10` — server đếm cả video đơn lẫn video bộ sưu tập. Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
    - Server tự xếp lịch theo cài đặt (số bài/ngày, khung giờ, nền tảng, ngày làm bộ sưu tập), tự `skipped` bài quá giờ, tự xoá bài chưa dựng không còn hợp lệ. KHÔNG tự đặt giờ, không tự dời giờ bài đã hẹn.
    - Kết quả: `todo` = bài cần làm (planned/rendered), `scheduled` = đã hẹn, `collections.todo` = video bộ sưu tập cần làm. Nếu `settings.paused` thì không tạo mới.
@@ -195,6 +196,6 @@ Caption nối tiếp giọng review trong video: ngắn, nói chuyện như bạ
   ```
 
 ## Báo cáo cuối lượt
-Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số bài đang chờ đăng / 10, ký tự ElevenLabs đã dùng trong lượt (tổng `chars`), bảng các bài sắp đăng: ngày → giờ → mã → mẫu (review, hoặc v2 nếu dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).
+Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số Reel Facebook hôm qua đã được bình luận link (và mã không tìm thấy Reel, nếu có), số bài đang chờ đăng / 10, ký tự ElevenLabs đã dùng trong lượt (tổng `chars`), bảng các bài sắp đăng: ngày → giờ → mã → mẫu (review, hoặc v2 nếu dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).
 Thêm dòng video bộ sưu tập: ngày → giờ → chủ đề → các mã (kèm 1 câu lý do chọn) → trạng thái từng kênh (TikTok/FB/Threads); số mã mới được thêm vào sổ phong cách.
 Không bao giờ in key (BOT_KEY, ELEVENLABS_API_KEY) ra báo cáo.
