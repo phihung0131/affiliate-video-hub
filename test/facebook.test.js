@@ -11,6 +11,9 @@ test('nội dung bình luận', () => {
   assert.equal(postMessage('0014', 'https://s.shopee.vn/x'), 'Link mã 0014 nè 👇\nhttps://s.shopee.vn/x');
   const m = collectionMessage([{ code: '0366', name: 'Jeans nâu', link: 'https://s.shopee.vn/a' }, { code: '0367', link: 'https://s.shopee.vn/b' }]);
   assert.equal(m, 'Mã + link từng set nè 👇\nSET 1 · Jeans nâu · mã 0366\nhttps://s.shopee.vn/a\nSET 2 · mã 0367\nhttps://s.shopee.vn/b');
+  // tên trùng mã rút gọn của link → bỏ, không lặp
+  const m2 = collectionMessage([{ code: '0194', name: '3g5dQBZTnQ', link: 'https://s.shopee.vn/3g5dQBZTnQ' }, { code: '0265', name: '5VXHbOKe9q', link: 'https://s.shopee.vn/other' }]);
+  assert.equal(m2, 'Mã + link từng set nè 👇\nSET 1 · mã 0194\nhttps://s.shopee.vn/3g5dQBZTnQ\nSET 2 · mã 0265\nhttps://s.shopee.vn/other');
 });
 
 test('khớp Reel theo caption, bộ sưu tập, và theo giờ khi không có caption', () => {

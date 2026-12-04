@@ -23,10 +23,20 @@ export function postMessage(code, link) {
 export function collectionMessage(items) {
   const lines = ['Mã + link từng set nè 👇'];
   items.forEach((it, i) => {
-    lines.push(`SET ${i + 1}${it.name ? ' · ' + String(it.name).slice(0, 40) : ''} · mã ${it.code}`);
+    const name = usefulName(it.name, it.link);
+    lines.push(`SET ${i + 1}${name ? ' · ' + name.slice(0, 40) : ''} · mã ${it.code}`);
     lines.push(it.link || '(chưa có link)');
   });
   return lines.join('\n');
+}
+
+// Bỏ "tên" vô nghĩa: trùng mã rút gọn trong link (vd 3g5dQBZTnQ) hoặc chỉ là chuỗi ký tự liền không dấu cách.
+function usefulName(name, link) {
+  const n = String(name || '').trim();
+  if (!n) return '';
+  if (link && String(link).includes(n)) return '';
+  if (/^[A-Za-z0-9_-]{6,}$/.test(n) && /\d/.test(n) && /[A-Za-z]/.test(n)) return '';
+  return n;
 }
 
 // Ghép Reel trên Page với bài của server trong ngày `day`.
