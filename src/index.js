@@ -394,9 +394,10 @@ async function recentPosted(db, limit = 30) {
 }
 
 const decodeHtml = (s) => s && s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-async function fetchOg(url) {
+async function fetchOg(url, debug = false) {
   const r = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', accept: 'text/html' } });
   const t = (await r.text()).slice(0, 400_000);
+  if (debug) return { status: r.status, url: r.url, len: t.length, head: t.slice(0, 1500) };
   const meta = (k) => (t.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']+)`, 'i'))
     || t.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${k}["']`, 'i')) || [])[1];
   const image = decodeHtml(meta('og:image') || '');
@@ -659,6 +660,11 @@ async function route(request, env, ctx) {
         searches_today: todaySearch?.n || 0, fb });
     }
     if (m === 'GET' && sub === '/stats') return json(await dashboard(db, url.searchParams.get('period') || 'day'));
+    if (m === 'GET' && sub === '/og') {
+      const p = await db.prepare('SELECT link FROM products WHERE code=?').bind(url.searchParams.get('code') || '').first();
+      if (!p?.link) throw new HttpError('Không có link', 404);
+      return json(await fetchOg(p.link, url.searchParams.get('debug') === '1'));
+    }
     if (m === 'POST' && sub === '/stats/reset') {
       const r = await db.prepare('DELETE FROM searches').run();
       return json({ ok: true, deleted: r.meta?.changes ?? 0 });
