@@ -446,6 +446,29 @@ async function autoComment(db, env) {
   return out;
 }
 
+// ---------- ElevenLabs (giọng đọc video review) ----------
+// Key lưu trong D1 (chủ kênh dán ở trang quản lý), lịch chạy Claude lấy qua /api/bot/elevenlabs. Không bao giờ trả key cho trang quản lý.
+async function elStatus(db, key) {
+  if (!key) key = (await db.prepare("SELECT value FROM settings WHERE key='el_key'").first())?.value;
+  if (!key) return { set: false };
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return { set: true, ok: false, error: d?.detail?.message || d?.detail?.status || `HTTP ${r.status}` };
+    return { set: true, ok: true, tier: d.tier, used: d.character_count, limit: d.character_limit,
+      reset: d.next_character_count_reset_unix ? new Date(d.next_character_count_reset_unix * 1000).toISOString() : null };
+  } catch (e) { return { set: true, ok: false, error: e.message }; }
+}
+async function saveElKey(db, input) {
+  if (input.remove) { await db.prepare("DELETE FROM settings WHERE key='el_key'").run(); return { set: false }; }
+  const key = String(input.key || '').trim();
+  if (!/^[A-Za-z0-9_\-]{20,200}$/.test(key)) throw new HttpError('Key ElevenLabs không hợp lệ');
+  const st = await elStatus(db, key);
+  if (!st.ok) throw new HttpError('ElevenLabs từ chối key: ' + st.error);
+  await db.prepare("INSERT INTO settings(key,value) VALUES('el_key',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key).run();
+  return st;
+}
+
 // ---------- search ----------
 // Ghi 1 lượt tìm. Chỉ TÍNH lượt (counted=1) khi: không phải bot và cùng IP chưa được tính cho CÙNG mã trong 30 phút qua.
 // IP không lưu gốc: băm SHA-256 kèm muối bí mật, giữ 16 ký tự đầu (đủ để phân biệt khách, không đảo ngược được).
@@ -634,6 +657,10 @@ async function route(request, env, ctx) {
       return json(await commentDay(db, env, { day: url.searchParams.get('day') || undefined, dry: url.searchParams.get('dry') === '1', tz: s.timezone }));
     }
     if (m === 'GET' && sub === '/fb-status') return json(await fbStatus(db));
+    if (m === 'GET' && sub === '/elevenlabs') {
+      const key = (await db.prepare("SELECT value FROM settings WHERE key='el_key'").first())?.value || null;
+      return json({ key, ...(await elStatus(db, key)) });
+    }
     let mm;
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/collections\/(\d+)$/))) return json(await updateCollection(db, Number(mm[1]), await body(request)));
@@ -720,6 +747,8 @@ async function route(request, env, ctx) {
       return json({ ...(await fbStatus(db)), log });
     }
     if (m === 'PUT' && sub === '/fb') return json(await saveToken(db, env, await body(request)));
+    if (m === 'GET' && sub === '/elevenlabs') return json(await elStatus(db));
+    if (m === 'PUT' && sub === '/elevenlabs') return json(await saveElKey(db, await body(request)));
     if (m === 'POST' && sub === '/fb/comment') {
       const b = await body(request), s = await getSettings(db);
       return json(await commentDay(db, env, { day: b.day || undefined, dry: !!b.dry, tz: s.timezone }));

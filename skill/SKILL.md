@@ -12,7 +12,7 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
 ## Hằng số
 - Repo (public): `https://github.com/phihung0131/affiliate-video-hub` (code dựng video ở `video/`)
 - API: `$WORKER` = URL Worker (được ghi trong prompt lịch chạy), header `Authorization: Bearer $BOT_KEY`
-- ElevenLabs: key trong biến `ELEVENLABS_API_KEY` (được ghi trong prompt lịch chạy, KHÔNG bao giờ ghi vào repo/caption/báo cáo). Giọng Adam `pNInz6obpgDQGcFmaJgB`, model `eleven_v3`, `language_code: vi` (script `video/make_review.py` tự gọi). Gói ~10.000 ký tự/tháng, mỗi video ~550–650 ký tự → giữ kịch bản gọn.
+- ElevenLabs: key lưu trên Worker (chủ kênh dán ở trang quản lý → Cài đặt → Giọng đọc ElevenLabs). Đầu lượt lấy bằng `GET $WORKER/api/bot/elevenlabs` → `{key, ok, used, limit}` rồi `export ELEVENLABS_API_KEY=<key>` (KHÔNG bao giờ in key ra log/báo cáo/repo/caption). Giọng Adam `pNInz6obpgDQGcFmaJgB`, model `eleven_v3`, `language_code: vi` (script `video/make_review.py` tự gọi). Gói ~10.000 ký tự/tháng, mỗi video ~550–650 ký tự → giữ kịch bản gọn.
 - Hiệu ứng âm thanh: Drive `Hiệu ứng âm thanh` = `1YYZgrmHEUHpbVsGWqIGn1T694lzC5nrH` (tải hết 1 lần/lượt vào `/tmp/sfx/`, giữ đúng tên file).
 - Drive: thư mục sản phẩm `Tài nguyên` = `1WwVKHXs1vzBZUBRKdzBOrKzWTlXnDmZt`; nhạc `Nhạc nền` = `13jxDIm6ijvlG5OsqoUtCWOWnuPYRyPjW`; video đã làm lưu vào folder `Video đã làm` trong thư mục gốc `1QRXaXluGn7iAVVRSHybHWACTDF3ghnV_` (tạo nếu chưa có)
 - Buffer: organization `69f9e4ce3d97943c0b490d45`; TikTok `6b085e8c8541f09ecbb20614`; Facebook Page `6b085eeb8541f09ecbb20a01`; Threads `6b0861828541f09ecbb22326`
@@ -23,13 +23,14 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
 - Sổ phong cách: file `style_catalog.json` trong thư mục gốc Drive (tìm bằng `title = 'style_catalog.json' and parentId = '1QRX…'`, lấy bản mới nhất).
 
 ## Quy trình
-1. **Chuẩn bị**: `git clone --depth 1` repo; `pip install --break-system-packages -r video/requirements.txt`; kiểm tra có `ffmpeg`. Tải toàn bộ file trong `Hiệu ứng âm thanh` vào `/tmp/sfx/`.
+1. **Chuẩn bị**: lấy key ElevenLabs (xem trên; `key` null hoặc `ok:false` → ghi rõ trong báo cáo, video đơn lượt này đánh `failed`); `git clone --depth 1` repo; `pip install --break-system-packages -r video/requirements.txt`; kiểm tra có `ffmpeg`. Tải toàn bộ file trong `Hiệu ứng âm thanh` vào `/tmp/sfx/`.
 2. **Đồng bộ Drive → Cloudflare** (luôn làm, kể cả khi không có video nào cần dựng):
    - Liệt kê folder con của `Tài nguyên` (`parentId = '1WwV…'` và mimeType folder), lấy `id`, `title`, `createdTime`.
    - `GET $WORKER/api/bot/products` để biết folder nào đã có mã.
    - Với folder **mới**: đọc `name.txt` và `link.txt`; viết `name` gọn (xem "Làm gọn tên").
    - `POST $WORKER/api/bot/sync` với `{"folders":[{folder_id, folder_name, created_at, link, name_raw, name?}]}` cho **tất cả** folder. Mã do server cấp, không bao giờ tự đặt mã.
 3. **Cập nhật trạng thái cũ**: `GET $WORKER/api/bot/week?start=<3 ngày trước>&days=4&create=0` (chỉ đọc) → item nào còn `scheduled` thì kiểm tra bằng Buffer `get_post`; đã đăng thì `PATCH status:"posted"`. Worker tự chuyển bài `scheduled` quá giờ 10 phút sang `posted` (mỗi 10 phút) nên cũng kiểm tra Buffer cho các item `posted` trong khoảng này: Buffer báo lỗi/chưa đăng thì `PATCH status:"failed", error:"buffer: <lý do>"`. Item `planned`/`failed` của ngày đã qua thì `PATCH status:"skipped"`. Làm tương tự cho `collection` (`PATCH /api/bot/collections/<id>`).
+3a. **Làm lại video đơn dựng sai mẫu**: item video đơn `rendered`/`scheduled` của hôm nay trở đi mà file Drive (`video_file_id`) KHÔNG có đuôi `_review.mp4` (vd `_v2.mp4`) → dựng lại theo mẫu review (bước 5.1–5.6), `PUT $WORKER/api/bot/videos/<post id>` KHÔNG kèm `?key=` để có link mới, rồi Buffer `edit_post` từng bài của item đó (TikTok/Facebook/Threads, giữ nguyên giờ đăng) thay video/ảnh mới, `PATCH video_file_id` mới. Hết quota ElevenLabs thì giữ nguyên video cũ, ghi báo cáo.
 3b. **Dự phòng bình luận link Reel Facebook HÔM QUA** (Worker đã tự bình luận ~10 phút sau giờ đăng; bước này chỉ bắt bài còn sót): `POST $WORKER/api/bot/fb-comment` (không truyền `day` = hôm qua theo giờ VN). Worker tự tìm Reel trên Page, khớp theo caption (`mã <code>` / caption bộ sưu tập) hoặc giờ đăng, rồi bình luận `Link mã <code> nè 👇 <link Shopee>` (bộ sưu tập: link từng set trong 1 bình luận). Idempotent — mỗi bài 1 bình luận. Lỗi 409 "Chưa kết nối Facebook" hoặc token hết hạn → KHÔNG dừng lượt chạy, ghi 1 dòng trong báo cáo (chủ kênh kết nối lại ở trang quản lý → tab 💬 Facebook). Có `missing` (không tìm thấy Reel) thì ghi mã vào báo cáo.
 4. **Lấp đầy hàng chờ (idempotent)**: `GET $WORKER/api/bot/fill?target=10` — server đếm cả video đơn lẫn video bộ sưu tập. Nếu trên Buffer có bài hẹn KHÔNG do quy trình này tạo (bài không có `mã <code>` khớp server), trừ số đó khỏi target để mỗi kênh không vượt 10 bài hẹn.
    - Server tự xếp lịch theo cài đặt (số bài/ngày, khung giờ, nền tảng, ngày làm bộ sưu tập), tự `skipped` bài quá giờ, tự xoá bài chưa dựng không còn hợp lệ. KHÔNG tự đặt giờ, không tự dời giờ bài đã hẹn.
@@ -40,13 +41,13 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
    2. **Xem kỹ sản phẩm**: đọc `name.txt`, xem ảnh sản phẩm, xem lưới khung hình từng clip (`ffmpeg -i <clip> -vf "fps=2,scale=200:-1,tile=8x2" -frames:v 1 grid_v1.png`). Ghi lại: clip nào/giây nào thấy rõ chi tiết gì (cổ, tay, chất vải, đai, mặt sau, dáng toàn thân, màu, đồ phối kèm). Clip nào dính giao diện điện thoại/app thì cắt bỏ đoạn đó bằng ffmpeg (`-ss`) vào chính file trong `/tmp/p<code>/`.
    3. **Viết kịch bản review** (xem "Kịch bản review giọng Adam") rồi lập `plan.json` (xem "Dựng video review").
    4. Dựng: `ELEVENLABS_API_KEY=... python3 video/make_review.py --plan /tmp/p<code>/plan.json --out /tmp/out_<code>.mp4` (mặc định `--speed 1.25`). JSON in ra có `out`, `cover`, `shots` (4 ảnh cho Threads), `seconds`, `chars` (ký tự ElevenLabs đã dùng).
-      - Nếu ElevenLabs báo lỗi 401/402/hết quota, hoặc lỗi 2 lần liên tiếp: dựng **dự phòng** bằng `make_video_v2.py` (ghép nhạc, mặc định không che mặt, không dòng giỏ hàng — xem "Mẫu dự phòng v2"), ghi rõ trong báo cáo "hết credit ElevenLabs".
+      - **Video đơn LUÔN là mẫu review, KHÔNG BAO GIỜ tự dựng mẫu v2 thay thế.** Nếu ElevenLabs báo lỗi 401/402/hết quota hoặc lỗi 2 lần liên tiếp: `PATCH status:"failed", error:"elevenlabs: <lý do>"` (lượt sau tự thử lại), ghi rõ trong báo cáo, làm tiếp video bộ sưu tập.
    5. **Tự kiểm tra** (bảng khung hình `ffmpeg -i out.mp4 -vf "fps=1,scale=180:-1,tile=9x3" -frames:v 1 sheet.png`, và nghe lại bằng cách kiểm tra độ dài/âm lượng):
       - Mỗi cảnh đúng clip minh hoạ cho câu đang đọc (đọc "thắt đai sau" thì hình phải thấy đai/mặt sau; đọc "cổ ve" thì cận cổ).
       - Chữ trên màn hình đủ dấu, không bị cắt, không che sản phẩm; khung 0s có hook chữ to; cảnh cuối có "mã <code>" nhỏ góc dưới phải; watermark góc trên-trái.
       - `seconds` trong 18–30. Không có nhạc nền, không sticker che mặt.
       Sai thì sửa `plan.json` rồi dựng lại (giọng đã lưu cache trong `<out>_work/voice/`, dựng lại không tốn credit nếu không đổi câu đọc).
-   6. Tải video lên Drive `Video đã làm` tên `<day>_<code>_<folder>_review.mp4` (hoặc `_v2` nếu dự phòng), rồi `PATCH status:"rendered", video_file_id` ngay.
+   6. Tải video lên Drive `Video đã làm` tên `<day>_<code>_<folder>_review.mp4`, rồi `PATCH status:"rendered", video_file_id` ngay.
    7. `PUT $WORKER/api/bot/videos/<post id>` (body = file mp4, `--data-binary`) → nhận `url` công khai tạm. Khi ghi đè video đã hẹn: PUT không kèm `?key=` để có link mới rồi `edit_post`.
    8. Chống đăng trùng: Buffer `list_posts` các bài đã hẹn trên kênh; nếu đã có bài đúng giờ `dueAt` chứa `mã <code>` thì dùng lại id. Gói Free giới hạn 10 bài hẹn/kênh — vượt giới hạn thì dừng, ghi `failed`.
       Viết caption (xem "Caption") rồi Buffer `create_post`, `schedulingType: automatic`, `mode: customScheduled`, `dueAt: <day>T<slot>:00+07:00`, `assets: [{video:{url, metadata:{thumbnailOffset:0}}}]`:
@@ -102,7 +103,7 @@ Vai: TikTok creator review đồ nữ, giọng Adam **vui, nhây, tự nhiên nh
   - Sản phẩm mỹ phẩm/chai lọ (nếu có): `03_xit_spray_shushu`, `04_mo_nap_chai`, `05_lac_chai_co_nuoc`, `08_bop_kem_slimy`, `09_boi_kem_sticky`.
 - Không nhạc nền, không che mặt, không dòng giỏ hàng. Tốc độ 1.25x là mặc định, không đổi.
 
-## Mẫu dự phòng v2 (chỉ khi ElevenLabs không dùng được)
+## Mẫu v2 cũ (KHÔNG dùng cho lịch chạy; chỉ khi chủ kênh yêu cầu rõ)
 ```
 python3 video/make_video_v2.py --dir /tmp/p<code> --code <code> --music <mp3 ngẫu nhiên trong Nhạc nền> --out /tmp/out_<code>.mp4 \
   --hook1 "<≤22 ký tự>" --hook2 "<≤22 ký tự>" --info "<ý 1>|<ý 2>|<ý 3>|<ý 4>" [--colors "x0,y0,x1,y1"] [--trip "0.12,0.80,0.62"] [--endq "Bà chấm mấy điểm?"]
@@ -196,6 +197,6 @@ Caption nối tiếp giọng review trong video: ngắn, nói chuyện như bạ
   ```
 
 ## Báo cáo cuối lượt
-Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số Reel Facebook hôm qua đã được bình luận link (và mã không tìm thấy Reel, nếu có), số bài đang chờ đăng / 10, ký tự ElevenLabs đã dùng trong lượt (tổng `chars`), bảng các bài sắp đăng: ngày → giờ → mã → mẫu (review, hoặc v2 nếu dự phòng) → trạng thái (mới hẹn / đã có sẵn / lỗi).
+Một đoạn ngắn: đã đồng bộ bao nhiêu folder mới (mã mới), số Reel Facebook hôm qua đã được bình luận link (và mã không tìm thấy Reel, nếu có), số bài đang chờ đăng / 10, ký tự ElevenLabs đã dùng trong lượt (tổng `chars`), bảng các bài sắp đăng: ngày → giờ → mã → mẫu (review) → trạng thái (mới hẹn / đã có sẵn / lỗi).
 Thêm dòng video bộ sưu tập: ngày → giờ → chủ đề → các mã (kèm 1 câu lý do chọn) → trạng thái từng kênh (TikTok/FB/Threads); số mã mới được thêm vào sổ phong cách.
 Không bao giờ in key (BOT_KEY, ELEVENLABS_API_KEY) ra báo cáo.
