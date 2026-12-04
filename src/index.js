@@ -422,6 +422,30 @@ async function fillImages(db, codes, max = 6, env) {
   return ok;
 }
 
+// Bình luận link vào Reel ~10 phút sau giờ đăng (hôm nay + hôm qua). Chỉ gọi Facebook khi có bài đến hạn chưa bình luận.
+async function autoComment(db, env) {
+  const fb = await db.prepare("SELECT value FROM settings WHERE key='fb_page_token'").first();
+  if (!fb?.value) return null;
+  const cut = iso(Date.now() + VN - 10 * 60_000).slice(0, 16).replace('T', ' ');
+  const days = [iso(Date.now() + VN).slice(0, 10), iso(Date.now() + VN - 86400_000).slice(0, 10)];
+  const { results } = await db.prepare(`
+    SELECT day FROM posts p WHERE p.day IN (?,?) AND p.status IN ('scheduled','posted') AND p.facebook_ref IS NOT NULL AND (p.day || ' ' || p.slot) <= ?
+      AND NOT EXISTS (SELECT 1 FROM fb_comments f WHERE f.ref_type='post' AND f.ref_id=p.id)
+    UNION SELECT day FROM collections c WHERE c.day IN (?,?) AND c.status IN ('scheduled','posted') AND c.facebook_ref IS NOT NULL AND (c.day || ' ' || c.slot) <= ?
+      AND NOT EXISTS (SELECT 1 FROM fb_comments f WHERE f.ref_type='collection' AND f.ref_id=c.id)`).bind(...days, cut, ...days, cut).all();
+  if (!results.length) return null;
+  // tránh 2 lượt chạy chồng nhau (cron + lượt mở trang) → bình luận đôi
+  const lock = await db.prepare("INSERT INTO settings(key,value) VALUES('fb_auto_lock',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE settings.value < ?")
+    .bind(now(), iso(Date.now() - 4 * 60_000)).run();
+  if (!lock.meta?.changes) return 'locked';
+  const out = [];
+  for (const { day } of results) {
+    try { const r = await commentDay(db, env, { day }); out.push({ day, commented: r.commented.length, missing: r.missing.length, errors: r.errors.length }); }
+    catch (e) { out.push({ day, error: e.message }); }
+  }
+  return out;
+}
+
 // ---------- search ----------
 // Ghi 1 lượt tìm. Chỉ TÍNH lượt (counted=1) khi: không phải bot và cùng IP chưa được tính cho CÙNG mã trong 30 phút qua.
 // IP không lưu gốc: băm SHA-256 kèm muối bí mật, giữ 16 ký tự đầu (đủ để phân biệt khách, không đảo ngược được).
@@ -555,6 +579,7 @@ async function route(request, env, ctx) {
   }
   if (m === 'GET' && path === '/api/recent') {
     await autoMarkPosted(db);
+    if (ctx) ctx.waitUntil(autoComment(db, env).catch((e) => console.log('auto comment', e.message)));
     const items = await recentPosted(db, Math.min(Math.max(parseInt(url.searchParams.get('limit') || '30', 10) || 30, 1), 60));
     const missing = items.filter((i) => !i.image).map((i) => i.code);
     if (missing.length && ctx) ctx.waitUntil(fillImages(db, missing, 6, env).catch((e) => console.log('fill', e.message)));
@@ -651,6 +676,7 @@ async function route(request, env, ctx) {
     let mm;
     if (m === 'GET' && sub === '/overview') {
       await autoMarkPosted(db);
+      if (ctx) ctx.waitUntil(autoComment(db, env).catch((e) => console.log('auto comment', e.message)));
       const s = await getSettings(db);
       const today = todayIn(s.timezone);
       const [products, posts, searches, queue, week, cols, byCode, todaySearch, fb] = await Promise.all([
@@ -709,7 +735,9 @@ export default {
   async scheduled(event, env, ctx) {
     if (event.cron === '17 20 * * *') ctx.waitUntil(purgeOld(env.DB).then((n) => console.log('purged searches', n)));
     ctx.waitUntil((async () => {
+      await env.DB.prepare("INSERT INTO settings(key,value) VALUES('cron_last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(now()).run();
       console.log('auto posted', await autoMarkPosted(env.DB));
+      console.log('auto comment', JSON.stringify(await autoComment(env.DB, env)));
       const items = await recentPosted(env.DB, 30);
       console.log('preview images', await fillImages(env.DB, items.filter((i) => !i.image).map((i) => i.code), 10, env));
     })());
