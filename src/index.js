@@ -554,6 +554,7 @@ async function route(request, env, ctx) {
     return new Response(embedScript(url.origin), { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', ...CORS } });
   }
   if (m === 'GET' && path === '/api/recent') {
+    await autoMarkPosted(db);
     const items = await recentPosted(db, Math.min(Math.max(parseInt(url.searchParams.get('limit') || '30', 10) || 30, 1), 60));
     const missing = items.filter((i) => !i.image).map((i) => i.code);
     if (missing.length && ctx) ctx.waitUntil(fillImages(db, missing, 6, env).catch((e) => console.log('fill', e.message)));
@@ -649,6 +650,7 @@ async function route(request, env, ctx) {
     const sub = path.slice('/api/admin'.length);
     let mm;
     if (m === 'GET' && sub === '/overview') {
+      await autoMarkPosted(db);
       const s = await getSettings(db);
       const today = todayIn(s.timezone);
       const [products, posts, searches, queue, week, cols, byCode, todaySearch, fb] = await Promise.all([
