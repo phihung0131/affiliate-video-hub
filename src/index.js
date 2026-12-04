@@ -412,8 +412,10 @@ async function fillImages(db, codes, max = 6, env) {
   let ok = 0;
   await Promise.all(results.map(async (p) => {
     let og = { image: null, title: null };
-    try { og = await fetchOg(p.link); } catch (e) { console.log('og fail', p.code, e.message); }
-    if (!og.image && env) try { og = (await fbLinkPreview(db, env, p.link)) || og; } catch (e) { console.log('fb og fail', p.code, e.message); }
+    // Shopee chặn IP máy chủ Cloudflare → hỏi trình quét link của Facebook trước, không được mới tự đọc trang
+    if (env) try { og = (await fbLinkPreview(db, env, p.link)) || og; } catch (e) { console.log('fb og fail', p.code, e.message); }
+    if (!og.image) try { og = await fetchOg(p.link); } catch (e) { console.log('og fail', p.code, e.message); }
+    if (og.title) og.title = og.title.replace(/\s*\|\s*Shopee Việt Nam\s*$/i, '');
     if (og.image) ok++;
     await db.prepare('UPDATE products SET image=?, og_title=COALESCE(?, og_title), image_at=? WHERE code=?').bind(og.image, og.title, now(), p.code).run();
   }));
