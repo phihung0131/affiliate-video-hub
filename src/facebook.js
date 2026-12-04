@@ -218,3 +218,14 @@ function shortName(n) {
   n = String(n || '').trim();
   return n.length > 28 ? n.slice(0, 27).replace(/\s+\S*$/, '') : n;
 }
+
+// Ảnh xem trước của 1 link, lấy qua trình quét link của Facebook (giống khi dán link vào bài đăng).
+// Shopee chặn request từ máy chủ Cloudflare nhưng cho Facebook đọc thẻ og:image.
+export async function fbLinkPreview(db, env, url) {
+  const s = await getFb(db);
+  if (!s.fb_page_token) return null;
+  const d = await graph(env, '/', { method: 'POST', params: { id: url, scrape: 'true' }, token: s.fb_page_token });
+  const img = Array.isArray(d.image) ? d.image[0] : d.image;
+  const image = typeof img === 'string' ? img : img?.url || img?.secure_url || null;
+  return { image: image && /^https:\/\//.test(image) ? image : null, title: d.title || null, raw: d };
+}

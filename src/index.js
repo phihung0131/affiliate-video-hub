@@ -3,7 +3,7 @@ import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
 import { searchPage, embedScript } from './pages.js';
 import { adminPage, loginPage } from './admin.js';
-import { FbError, fbStatus, saveToken, commentDay } from './facebook.js';
+import { FbError, fbStatus, saveToken, commentDay, fbLinkPreview } from './facebook.js';
 
 const JSON_H = { 'content-type': 'application/json; charset=utf-8' };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS', 'access-control-allow-headers': 'content-type' };
@@ -405,7 +405,7 @@ async function fetchOg(url, debug = false) {
 }
 
 // Lấy ảnh xem trước cho các mã chưa có (thử lại sau 6 giờ nếu lần trước không lấy được)
-async function fillImages(db, codes, max = 6) {
+async function fillImages(db, codes, max = 6, env) {
   if (!codes.length) return 0;
   const { results } = await db.prepare(`SELECT code, link FROM products WHERE link LIKE 'https://%' AND image IS NULL AND (image_at IS NULL OR image_at < ?) AND code IN (${codes.map(() => '?').join(',')}) LIMIT ?`)
     .bind(iso(Date.now() - 6 * 3600_000), ...codes, max).all();
@@ -413,6 +413,7 @@ async function fillImages(db, codes, max = 6) {
   await Promise.all(results.map(async (p) => {
     let og = { image: null, title: null };
     try { og = await fetchOg(p.link); } catch (e) { console.log('og fail', p.code, e.message); }
+    if (!og.image && env) try { og = (await fbLinkPreview(db, env, p.link)) || og; } catch (e) { console.log('fb og fail', p.code, e.message); }
     if (og.image) ok++;
     await db.prepare('UPDATE products SET image=?, og_title=COALESCE(?, og_title), image_at=? WHERE code=?').bind(og.image, og.title, now(), p.code).run();
   }));
@@ -553,7 +554,7 @@ async function route(request, env, ctx) {
   if (m === 'GET' && path === '/api/recent') {
     const items = await recentPosted(db, Math.min(Math.max(parseInt(url.searchParams.get('limit') || '30', 10) || 30, 1), 60));
     const missing = items.filter((i) => !i.image).map((i) => i.code);
-    if (missing.length && ctx) ctx.waitUntil(fillImages(db, missing, 6).catch((e) => console.log('fill', e.message)));
+    if (missing.length && ctx) ctx.waitUntil(fillImages(db, missing, 6, env).catch((e) => console.log('fill', e.message)));
     return json({ items }, 200, { ...CORS, 'cache-control': 'public, max-age=60' });
   }
   if (m === 'GET' && path === '/api/search') {
@@ -663,6 +664,7 @@ async function route(request, env, ctx) {
     if (m === 'GET' && sub === '/og') {
       const p = await db.prepare('SELECT link FROM products WHERE code=?').bind(url.searchParams.get('code') || '').first();
       if (!p?.link) throw new HttpError('Không có link', 404);
+      if (url.searchParams.get('via') === 'fb') return json(await fbLinkPreview(db, env, p.link));
       return json(await fetchOg(p.link, url.searchParams.get('debug') === '1'));
     }
     if (m === 'POST' && sub === '/stats/reset') {
@@ -705,7 +707,7 @@ export default {
     ctx.waitUntil((async () => {
       console.log('auto posted', await autoMarkPosted(env.DB));
       const items = await recentPosted(env.DB, 30);
-      console.log('preview images', await fillImages(env.DB, items.filter((i) => !i.image).map((i) => i.code), 10));
+      console.log('preview images', await fillImages(env.DB, items.filter((i) => !i.image).map((i) => i.code), 10, env));
     })());
   },
   async fetch(request, env, ctx) {
