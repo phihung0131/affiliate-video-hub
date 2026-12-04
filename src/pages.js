@@ -52,11 +52,42 @@ const WIDGET_JS = (api, redirect = false) => `function avhInit(root){
   var q=(location.search.match(/[?&]code=(\\d{4})/)||[])[1];if(q){i.value=q;go(q)}
 }`;
 
+// Danh sách "vừa đăng" chỉ có trên trang tra mã (không có trong embed.js)
+const RECENT_CSS = `
+.rc{max-width:420px;margin:22px auto 0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#3b2a2f}
+.rc h2{font-size:14px;font-weight:700;color:#963E52;margin:0 0 10px 4px;display:flex;align-items:center;gap:8px}
+.rc h2 span{font-weight:500;color:#a8939a;font-size:12px}
+.rc-list{display:grid;gap:10px}
+.rc-it{display:flex;gap:12px;background:#fff;border:1px solid #F4CDD4;border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .12s,box-shadow .12s}
+.rc-it:active{transform:scale(.985)}.rc-it:hover{box-shadow:0 4px 14px rgba(150,62,82,.12)}
+.rc-img{width:92px;height:92px;flex:none;background:#FCF6F1 center/cover no-repeat;display:grid;place-items:center;color:#d9a5b1;font-weight:700;font-size:15px}
+.rc-b{flex:1;min-width:0;padding:10px 12px 10px 0;display:flex;flex-direction:column;justify-content:space-between}
+.rc-n{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rc-m{display:flex;align-items:center;gap:6px;font-size:12px;color:#a8939a;margin-top:4px;flex-wrap:wrap}
+.rc-c{font-weight:700;color:#fff;background:#963E52;border-radius:999px;padding:1px 8px;font-size:11.5px}
+.rc-t{border:1px solid #F4CDD4;color:#963E52;border-radius:999px;padding:0 7px;font-size:11px}
+.rc-f{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.rc-d{font-size:11.5px;color:#b9a7ad;text-transform:lowercase}
+.rc-buy{font-size:12.5px;font-weight:700;color:#fff;background:#EC8098;border-radius:999px;padding:4px 12px}
+.rc-more{display:block;margin:12px auto 0;border:1px solid #F4CDD4;background:#fff;color:#963E52;border-radius:999px;padding:8px 18px;font-weight:600;font-size:13px;cursor:pointer}
+`;
+const RECENT_JS = `(function(){
+  var box=document.querySelector('.rc'),list=box.querySelector('.rc-list'),more=box.querySelector('.rc-more'),all=[],shown=10;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function when(at){var now=new Date(Date.now()+7*3600e3).toISOString().slice(0,10),y=new Date(Date.now()-17*3600e3).toISOString().slice(0,10),d=at.slice(0,10),t=at.slice(11,16);
+    return d===now?'Hôm nay '+t:d===y?'Hôm qua '+t:d.slice(8,10)+'/'+d.slice(5,7)}
+  function draw(){list.innerHTML=all.slice(0,shown).map(function(i){return '<a class="rc-it" href="/go?code='+i.code+'&from=recent"><div class="rc-img"'+(i.image?' style="background-image:url(&quot;'+esc(i.image)+'&quot;)"':'')+'>'+(i.image?'':esc(i.code))+'</div><div class="rc-b"><div><div class="rc-n">'+esc(i.name)+'</div><div class="rc-m"><span class="rc-c">Mã '+esc(i.code)+'</span>'+(i.collection?'<span class="rc-t">Bộ sưu tập</span>':'')+'<span>'+when(i.at)+'</span></div></div><div class="rc-f"><span class="rc-d">shopee.vn</span><span class="rc-buy">Mua</span></div></div></a>'}).join('');
+    more.style.display=all.length>shown?'block':'none'}
+  more.onclick=function(){shown+=10;draw()};
+  fetch('/api/recent?limit=60').then(function(r){return r.json()}).then(function(d){all=d.items||[];if(all.length){box.style.display='block';draw()}}).catch(function(){});
+})();`;
+
 export function searchPage() {
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tìm sản phẩm theo mã</title><meta name="robots" content="noindex">
-<style>html,body{margin:0;background:transparent}body{padding:24px 12px}${WIDGET_CSS}</style></head>
-<body>${WIDGET_HTML}<script>${WIDGET_JS('', true)}avhInit(document.querySelector('.avh'));if(!/code=/.test(location.search))document.querySelector('.avh-in').focus();</script></body></html>`;
+<style>html,body{margin:0;background:transparent}body{padding:24px 12px}${WIDGET_CSS}${RECENT_CSS}</style></head>
+<body>${WIDGET_HTML}<section class="rc" style="display:none"><h2>Sản phẩm vừa đăng <span>mới nhất ở trên</span></h2><div class="rc-list"></div><button class="rc-more" type="button">Xem thêm</button></section>
+<script>${WIDGET_JS('', true)}avhInit(document.querySelector('.avh'));if(!/code=/.test(location.search))document.querySelector('.avh-in').focus();${RECENT_JS}</script></body></html>`;
 }
 
 // Script nhúng: <div id="avh-search"></div><script src="https://.../embed.js"></script>

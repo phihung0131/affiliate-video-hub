@@ -348,6 +348,76 @@ async function updatePost(db, id, input) {
   return db.prepare('SELECT * FROM posts WHERE id=?').bind(id).first();
 }
 
+// ---------- vừa đăng (trang tra mã) ----------
+// Bài đã hẹn trên Buffer mà quá giờ đăng 10 phút → coi là đã đăng, để danh sách "vừa đăng" và trang quản lý cập nhật ngay.
+// Lượt chạy hằng ngày vẫn đối chiếu Buffer: bài nào Buffer báo lỗi thì chuyển sang failed.
+async function autoMarkPosted(db) {
+  const cut = iso(Date.now() + VN - 10 * 60_000).slice(0, 16).replace('T', ' ');
+  const { results } = await db.prepare("SELECT id, code, day, slot FROM posts WHERE status='scheduled' AND (day || ' ' || slot) <= ?").bind(cut).all();
+  const stmts = [];
+  for (const p of results) {
+    const at = iso(Date.parse(p.day + 'T' + p.slot + ':00Z') - VN);
+    stmts.push(db.prepare("UPDATE posts SET status='posted', updated_at=? WHERE id=? AND status='scheduled'").bind(now(), p.id));
+    stmts.push(db.prepare('UPDATE products SET post_count=post_count+1, last_posted_at=?, updated_at=? WHERE code=?').bind(at, now(), p.code));
+  }
+  stmts.push(db.prepare("UPDATE collections SET status='posted', updated_at=? WHERE status='scheduled' AND (day || ' ' || slot) <= ?").bind(now(), cut));
+  const r = await db.batch(stmts);
+  return { posts: results.length, collections: r[r.length - 1]?.meta?.changes || 0 };
+}
+
+// Sản phẩm vừa đăng, mới → cũ theo giờ đăng; mã đăng lại thì lên đầu. Gồm cả các set trong video bộ sưu tập.
+async function recentPosted(db, limit = 30) {
+  const [p, c] = await Promise.all([
+    db.prepare("SELECT code, day, slot FROM posts WHERE status='posted' ORDER BY day DESC, slot DESC LIMIT 300").all(),
+    db.prepare("SELECT codes, day, slot FROM collections WHERE status='posted' AND codes IS NOT NULL ORDER BY day DESC LIMIT 80").all(),
+  ]);
+  const ev = p.results.map((r) => ({ code: r.code, at: r.day + ' ' + r.slot, col: 0, i: 0 }));
+  for (const r of c.results) String(r.codes).split(/[,\s]+/).filter(isCode).forEach((code, i) => ev.push({ code, at: r.day + ' ' + r.slot, col: 1, i }));
+  ev.sort((a, b) => b.at.localeCompare(a.at) || a.i - b.i);
+  const seen = new Map();
+  for (const e of ev) if (!seen.has(e.code)) seen.set(e.code, e);
+  const codes = [...seen.keys()];
+  if (!codes.length) return [];
+  const out = [];
+  for (let i = 0; i < codes.length && out.length < limit; i += 90) {
+    const part = codes.slice(i, i + 90);
+    const { results } = await db.prepare(`SELECT code, name, name_raw, folder_name, link, image, og_title FROM products WHERE enabled=1 AND link IS NOT NULL AND code IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    const pm = new Map(results.map((r) => [r.code, r]));
+    for (const code of part) {
+      const pr = pm.get(code);
+      if (!pr || out.length >= limit) continue;
+      const e = seen.get(code);
+      out.push({ code, name: pr.name || pr.og_title || pr.name_raw || pr.folder_name, image: pr.image || null, at: e.at, collection: !!e.col });
+    }
+  }
+  return out;
+}
+
+const decodeHtml = (s) => s && s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+async function fetchOg(url) {
+  const r = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', accept: 'text/html' } });
+  const t = (await r.text()).slice(0, 400_000);
+  const meta = (k) => (t.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']+)`, 'i'))
+    || t.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${k}["']`, 'i')) || [])[1];
+  const image = decodeHtml(meta('og:image') || '');
+  return { status: r.status, image: /^https:\/\//.test(image) ? image : null, title: decodeHtml(meta('og:title') || '') || null };
+}
+
+// Lấy ảnh xem trước cho các mã chưa có (thử lại sau 6 giờ nếu lần trước không lấy được)
+async function fillImages(db, codes, max = 6) {
+  if (!codes.length) return 0;
+  const { results } = await db.prepare(`SELECT code, link FROM products WHERE link LIKE 'https://%' AND image IS NULL AND (image_at IS NULL OR image_at < ?) AND code IN (${codes.map(() => '?').join(',')}) LIMIT ?`)
+    .bind(iso(Date.now() - 6 * 3600_000), ...codes, max).all();
+  let ok = 0;
+  await Promise.all(results.map(async (p) => {
+    let og = { image: null, title: null };
+    try { og = await fetchOg(p.link); } catch (e) { console.log('og fail', p.code, e.message); }
+    if (og.image) ok++;
+    await db.prepare('UPDATE products SET image=?, og_title=COALESCE(?, og_title), image_at=? WHERE code=?').bind(og.image, og.title, now(), p.code).run();
+  }));
+  return ok;
+}
+
 // ---------- search ----------
 // Ghi 1 lượt tìm. Chỉ TÍNH lượt (counted=1) khi: không phải bot và cùng IP chưa được tính cho CÙNG mã trong 30 phút qua.
 // IP không lưu gốc: băm SHA-256 kèm muối bí mật, giữ 16 ký tự đầu (đủ để phân biệt khách, không đảo ngược được).
@@ -464,7 +534,7 @@ async function botAuthorized(request, env) {
 }
 
 // ---------- router ----------
-async function route(request, env) {
+async function route(request, env, ctx) {
   const url = new URL(request.url);
   const { pathname: path } = url;
   const m = request.method;
@@ -479,6 +549,12 @@ async function route(request, env) {
   if (m === 'GET' && path === '/embed.js') {
     return new Response(embedScript(url.origin), { headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', ...CORS } });
   }
+  if (m === 'GET' && path === '/api/recent') {
+    const items = await recentPosted(db, Math.min(Math.max(parseInt(url.searchParams.get('limit') || '30', 10) || 30, 1), 60));
+    const missing = items.filter((i) => !i.image).map((i) => i.code);
+    if (missing.length && ctx) ctx.waitUntil(fillImages(db, missing, 6).catch((e) => console.log('fill', e.message)));
+    return json({ items }, 200, { ...CORS, 'cache-control': 'public, max-age=60' });
+  }
   if (m === 'GET' && path === '/api/search') {
     const r = await search(db, (url.searchParams.get('code') || '').trim(), request, env);
     return json(r.data, r.status, { ...CORS, 'cache-control': 'no-store' });
@@ -489,7 +565,7 @@ async function route(request, env) {
     const code = (url.searchParams.get('code') || '').replace(/\D/g, '').slice(0, 4);
     const p = isCode(code) ? await db.prepare('SELECT link FROM products WHERE code=?').bind(code).first() : null;
     if (p && p.link && /^https?:\/\//i.test(p.link)) {
-      await logSearch(db, request, env, code, true, 'go');
+      await logSearch(db, request, env, code, true, url.searchParams.get('from') === 'recent' ? 'recent' : 'go');
       return new Response(null, { status: 302, headers: { location: p.link, 'cache-control': 'no-store' } });
     }
     return new Response(null, { status: 302, headers: { location: '/' + (code ? '?code=' + code : ''), 'cache-control': 'no-store' } });
@@ -619,11 +695,16 @@ async function route(request, env) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(purgeOld(env.DB).then((n) => console.log('purged searches', n)));
+    if (event.cron === '17 20 * * *') ctx.waitUntil(purgeOld(env.DB).then((n) => console.log('purged searches', n)));
+    ctx.waitUntil((async () => {
+      console.log('auto posted', await autoMarkPosted(env.DB));
+      const items = await recentPosted(env.DB, 30);
+      console.log('preview images', await fillImages(env.DB, items.filter((i) => !i.image).map((i) => i.code), 10));
+    })());
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await route(request, env);
+      return await route(request, env, ctx);
     } catch (e) {
       if (e instanceof HttpError || e instanceof FbError) return err(e.message, e.status);
       console.error(e);

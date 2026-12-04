@@ -21,6 +21,7 @@ BOT_API_KEY_SHA256 = "8dc36ce7cd9e343f738e26c57ab106502c64092368296c4e866f98424b
 # Hash PBKDF2 của mật khẩu trang quản lý ban đầu (đổi mật khẩu trên trang thì lưu trong D1)
 ADMIN_PW = "pbkdf2$100000$52b07d385419e4b021e9b5b0e408f4bb$d8ac5f07a1b011f9a03924ff62868631ad92a38d8074ccfddef484ecd18e5acc"
 
-# Dọn lịch sử tìm kiếm cũ hơn 45 ngày — 03:17 giờ VN mỗi ngày
+# 03:17 VN mỗi ngày: dọn lịch sử tìm kiếm cũ hơn 45 ngày.
+# Mỗi 10 phút: bài đã hẹn quá giờ 10 phút → "đã đăng", lấy ảnh xem trước cho sản phẩm vừa đăng.
 [triggers]
-crons = ["17 20 * * *"]
+crons = ["17 20 * * *", "*/10 * * * *"]
