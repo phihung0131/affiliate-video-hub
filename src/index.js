@@ -1,7 +1,8 @@
 import { assignCodes, isCode, pickProducts, todayIn, normalizeTimes, slotsFor, POST_STATUSES, isBotUA, dedupeSince, randomTimeIn, windowIndexOf, isCollectionDay, windowContaining } from './logic.js';
 import { safeEqual } from './access.js';
 import { isLoggedIn, login, logoutCookie, changePassword } from './auth.js';
-import { searchPage, adminPage, embedScript, loginPage } from './pages.js';
+import { searchPage, embedScript } from './pages.js';
+import { adminPage, loginPage } from './admin.js';
 import { FbError, fbStatus, saveToken, commentDay } from './facebook.js';
 
 const JSON_H = { 'content-type': 'application/json; charset=utf-8' };
@@ -390,8 +391,8 @@ function periodRange(period, now = Date.now()) {
   if (period === 'month') return { start: vnMidnight - 29 * 86400_000, prev: null, bucket: 'day' };
   return { start: vnMidnight - 6 * 86400_000, prev: vnMidnight - 13 * 86400_000, bucket: 'day' }; // week
 }
-async function dashboard(db, period = 'week') {
-  if (!['day', 'week', 'month'].includes(period)) period = 'week';
+async function dashboard(db, period = 'day') {
+  if (!['day', 'week', 'month'].includes(period)) period = 'day';
   const now = Date.now(), r = periodRange(period, now);
   const since = iso(r.start);
   const q = (sql, ...b) => db.prepare(sql).bind(...b);
@@ -568,10 +569,23 @@ async function route(request, env) {
     let mm;
     if (m === 'GET' && sub === '/overview') {
       const s = await getSettings(db);
-      const [products, posts, searches, queue] = await Promise.all([listProducts(db), listPosts(db, 60), searchStats(db), getQueue(db, todayIn(s.timezone), { create: false })]);
-      return json({ user: user.email, settings: s, products, posts, searches, today: queue });
+      const today = todayIn(s.timezone);
+      const [products, posts, searches, queue, week, cols, byCode, todaySearch, fb] = await Promise.all([
+        listProducts(db), listPosts(db, 300), searchStats(db), getQueue(db, today, { create: false }), getWeek(db, today, 7, false),
+        db.prepare('SELECT * FROM collections ORDER BY day DESC LIMIT 60').all(),
+        db.prepare('SELECT code, SUM(counted) n FROM searches WHERE found=1 GROUP BY code').all(),
+        db.prepare('SELECT COALESCE(SUM(counted),0) n FROM searches WHERE at>=?').bind(iso(Math.floor((Date.now() + VN) / 86400_000) * 86400_000 - VN)).first(),
+        fbStatus(db),
+      ]);
+      return json({ user: user.email, settings: s, products, posts, searches, today: queue, upcoming: week.days,
+        collections: cols.results, search_by_code: Object.fromEntries(byCode.results.map((r) => [r.code, r.n])),
+        searches_today: todaySearch?.n || 0, fb });
     }
-    if (m === 'GET' && sub === '/stats') return json(await dashboard(db, url.searchParams.get('period') || 'week'));
+    if (m === 'GET' && sub === '/stats') return json(await dashboard(db, url.searchParams.get('period') || 'day'));
+    if (m === 'POST' && sub === '/stats/reset') {
+      const r = await db.prepare('DELETE FROM searches').run();
+      return json({ ok: true, deleted: r.meta?.changes ?? 0 });
+    }
     if (m === 'PUT' && sub === '/settings') return json(await putSettings(db, await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/products\/(\d{4})$/))) return json(await patchProduct(db, mm[1], await body(request)));
     if (m === 'PATCH' && (mm = sub.match(/^\/posts\/(\d+)$/))) return json(await updatePost(db, Number(mm[1]), await body(request)));
@@ -581,7 +595,15 @@ async function route(request, env) {
       if (e) throw new HttpError(e);
       return json({ ok: true }, 200, { 'set-cookie': logoutCookie });
     }
-    if (m === 'GET' && sub === '/fb') return json(await fbStatus(db));
+    if (m === 'GET' && sub === '/fb') {
+      const { results: log } = await db.prepare(
+        `SELECT f.day, f.ref_type, f.fb_video_id, f.comment_id, f.message, f.created_at,
+           CASE WHEN f.ref_type='post' THEN p.code ELSE c.codes END code, COALESCE(p.slot, c.slot) slot
+         FROM fb_comments f LEFT JOIN posts p ON f.ref_type='post' AND p.id=f.ref_id
+         LEFT JOIN collections c ON f.ref_type='collection' AND c.id=f.ref_id
+         ORDER BY f.day DESC, f.id DESC LIMIT 60`).all();
+      return json({ ...(await fbStatus(db)), log });
+    }
     if (m === 'PUT' && sub === '/fb') return json(await saveToken(db, env, await body(request)));
     if (m === 'POST' && sub === '/fb/comment') {
       const b = await body(request), s = await getSettings(db);
