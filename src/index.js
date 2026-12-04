@@ -547,6 +547,7 @@ async function route(request, env) {
 
   // Đăng nhập
   const HTML = { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'cache-control': 'no-store' };
+  if (path === '/privacy' && m === 'GET') return new Response(PRIVACY_HTML, { headers: HTML });
   if (path === '/login' && m === 'GET') return new Response(loginPage(''), { headers: HTML });
   if (path === '/login' && m === 'POST') {
     const r = await login(request, db, env);
@@ -607,3 +608,15 @@ export default {
     }
   },
 };
+
+// Chính sách quyền riêng tư (Meta yêu cầu URL này để chuyển app Facebook "dieplam bot" sang chế độ Live)
+const PRIVACY_HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chính sách quyền riêng tư · Diệp Lam</title>
+<body style="font-family:system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 16px;line-height:1.6;color:#333">
+<h1>Chính sách quyền riêng tư</h1>
+<p>Ứng dụng "dieplam bot" là công cụ nội bộ của kênh Diệp Lam (@dieplam1403). Ứng dụng chỉ được dùng để Trang Facebook Diệp Lam tự bình luận đường link sản phẩm vào các video Reels do chính Trang đăng.</p>
+<h2>Dữ liệu được dùng</h2>
+<p>Ứng dụng chỉ đọc danh sách video và mô tả video của Trang Diệp Lam để biết video nào giới thiệu sản phẩm nào, và đăng bình luận dưới tên Trang. Ứng dụng không thu thập, lưu trữ hay chia sẻ dữ liệu cá nhân của người dùng Facebook nào khác.</p>
+<h2>Xoá dữ liệu</h2>
+<p>Ứng dụng không lưu dữ liệu người dùng. Nếu có câu hỏi hoặc yêu cầu, liên hệ qua tin nhắn tới Trang Facebook Diệp Lam.</p>
+</body></html>`;
