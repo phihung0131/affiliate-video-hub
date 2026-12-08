@@ -42,3 +42,19 @@ test('mã 0014 không khớp nhầm mã 00140 / 10014', () => {
     reels: [{ id: 'x', description: 'mã 00140', created_time: '2026-12-08T00:00:00+0000' }] });
   assert.equal(matched.length, 0); assert.equal(missing.length, 1);
 });
+
+test('2 bộ sưu tập cùng ngày: mỗi Reel khớp đúng bộ, không khớp chéo theo câu "mã từng set"', () => {
+  const cols = [
+    { id: 20, slot: '07:20', caption: 'Đi làm mặc gì đây 👀\n…', items: [{ code: '0001', link: 'a' }] },
+    { id: 21, slot: '12:30', caption: 'Hẹn hò mặc gì 👀\n…', items: [{ code: '0002', link: 'b' }] },
+  ];
+  const reels = [
+    { id: 'trua', description: 'Hẹn hò mặc gì 👀\nMã từng set ở cuối video nha', created_time: '2026-12-14T05:30:00+0000' },
+    { id: 'sang', description: 'Caption bị sửa tay\nMã từng set ở cuối video nha', created_time: '2026-12-14T00:21:00+0000' },
+  ];
+  const { matched, missing } = matchReels({ day: '2026-12-14', cols, reels });
+  const by = Object.fromEntries(matched.map((m) => [m.ref_id, m]));
+  assert.equal(by[21].video_id, 'trua'); assert.equal(by[21].how, 'caption');
+  assert.equal(by[20].video_id, 'sang'); assert.equal(by[20].how, 'time');
+  assert.deepEqual(missing, []);
+});

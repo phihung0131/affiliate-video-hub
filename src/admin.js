@@ -145,7 +145,7 @@ function load(silent){return api('/overview').then(function(d){d._pm={};d.produc
 function go(p){page=p;location.hash=p;render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',function(){var p=location.hash.slice(1);if(PAGES[p]&&p!==page){page=p;render()}});
 
-function nav(){var fails=D?D.upcoming.reduce(function(a,d){return a+d.items.filter(function(i){return i.status==='failed'}).length},0):0;
+function nav(){var fails=D?D.upcoming.reduce(function(a,d){return a+d.items.concat(d.collections).filter(function(i){return i.status==='failed'}).length},0):0;
   $('nav').innerHTML=Object.keys(PAGES).map(function(k){var c=k==='schedule'&&fails?'<span class="cnt">'+fails+'</span>':(k==='facebook'&&FB&&!FB.connected?'<span class="cnt">!</span>':'');
     return '<button class="nav'+(k===page?' on':'')+'" onclick="go(\''+k+'\')">'+I(PAGES[k][1])+'<span>'+PAGES[k][0]+'</span>'+c+'</button>'}).join('')}
 function head(title,sub,acts){return '<div class="top"><div><h1>'+title+'</h1>'+(sub?'<p>'+sub+'</p>':'')+'</div><div class="acts">'+(acts||'')+'</div></div>'}
@@ -153,7 +153,7 @@ function render(){if(!PAGES[page])page='overview';nav();if(!D)return;var v=$('vi
   ({overview:vOverview,schedule:vSchedule,products:vProducts,stats:vStats,facebook:vFacebook,settings:vSettings})[page](v);icons()}
 
 /* ---------- Tổng quan ---------- */
-function allUpcoming(){var out=[];D.upcoming.forEach(function(d){d.items.forEach(function(i){out.push(i)});if(d.collection)out.push(d.collection)});return out}
+function allUpcoming(){var out=[];D.upcoming.forEach(function(d){d.items.forEach(function(i){out.push(i)});d.collections.forEach(function(c){out.push(c)})});return out}
 function vOverview(v){var s=D.settings,Pr=D.products,on=Pr.filter(function(p){return p.enabled}).length,never=Pr.filter(function(p){return p.enabled&&!p.post_count}).length;
   var up=allUpcoming().filter(function(i){return i.status!=='posted'&&i.status!=='skipped'}),sch=up.filter(function(i){return i.status==='scheduled'}).length;
   var kp='<div class="kpis">'+
@@ -163,21 +163,21 @@ function vOverview(v){var s=D.settings,Pr=D.products,on=Pr.filter(function(p){re
    kpi('search','Lượt tra mã hôm nay',fmt(D.searches_today),fmt(D.searches.total)+' lượt trong 30 ngày')+
    kpi('message-square-text','Facebook',FB&&FB.connected?'<span style="font-size:17px">Đã kết nối</span>':'<span style="font-size:17px;color:var(--bad)">Chưa kết nối</span>',FB&&FB.connected?e(FB.page_name||''):'Vào mục Facebook để kết nối')+'</div>';
   var t=D.today,rows=t.items.map(function(i){return {t:i.slot,code:i.code,name:i.name||i.folder_name,status:i.status,err:i.error,col:false}});
-  if(t.collection)rows.push({t:t.collection.slot,code:t.collection.codes||'',name:'Bộ sưu tập'+(t.collection.theme?': '+t.collection.theme:''),status:t.collection.status,err:t.collection.error,col:true});
+  t.collections.forEach(function(c){rows.push({t:c.slot,code:c.codes||'',name:'Bộ sưu tập'+(c.theme?': '+c.theme:''),status:c.status,err:c.error,col:true})});
   rows.sort(function(a,b){return a.t<b.t?-1:1});
-  var today='<div class="card"><div class="ch"><h3>'+I('clock')+'Lịch hôm nay <span class="sub">'+fday(t.day,true)+'</span></h3><button class="btn sm" onclick="replan()">'+I('rotate-ccw')+'Chọn lại video</button></div>'+
+  var today='<div class="card"><div class="ch"><h3>'+I('clock')+'Lịch hôm nay <span class="sub">'+fday(t.day,true)+'</span></h3><button class="btn sm" onclick="replan()">'+I('rotate-ccw')+'Xếp lại lịch</button></div>'+
    (rows.length?'<div class="tl">'+rows.map(function(r){return '<div class="tli"><div class="t">'+e(r.t)+'</div><div class="n"><div>'+(r.col?I('layers')+' ':'')+'<span class="code">'+e(r.code)+'</span> &nbsp;'+e(r.name)+'</div>'+(r.err?'<div class="sm" style="color:var(--bad)">'+e(r.err)+'</div>':'')+'</div>'+badge(r.status)+'</div>'}).join('')+'</div>'
-   :'<div class="empty">Chưa có lịch cho hôm nay.<br><span class="sm">Lịch tự tạo khi Claude chạy lúc 05:13, hoặc bấm “Chọn lại video”.</span></div>')+'</div>';
+   :'<div class="empty">Chưa có lịch cho hôm nay.<br><span class="sm">Lịch tự tạo khi Claude chạy lúc 05:13, hoặc bấm “Xếp lại lịch”.</span></div>')+'</div>';
   var wk='<div class="card"><div class="ch"><h3>'+I('calendar-days')+'7 ngày tới</h3><button class="btn sm" onclick="go(\'schedule\')">Xem tất cả '+I('chevron-right')+'</button></div>'+
    D.upcoming.slice(1).map(function(d){var its=d.items.slice();var all=its.map(function(i){return '<div class="it"><span class="mute" style="width:40px">'+e(i.slot)+'</span><span class="code">'+e(i.code)+'</span><span class="ell" style="flex:1">'+e(i.name||i.folder_name)+'</span>'+badge(i.status)+'</div>'});
-     if(d.collection)all.push('<div class="it"><span class="mute" style="width:40px">'+e(d.collection.slot)+'</span>'+I('layers')+'<span class="ell" style="flex:1">Bộ sưu tập'+(d.collection.theme?': '+e(d.collection.theme):'')+'</span>'+badge(d.collection.status)+'</div>');
+     d.collections.forEach(function(c){all.push('<div class="it"><span class="mute" style="width:40px">'+e(c.slot)+'</span>'+I('layers')+'<span class="ell" style="flex:1">Bộ sưu tập'+(c.theme?': '+e(c.theme):'')+'</span>'+badge(c.status)+'</div>')});
+     all.sort();
      return '<div class="day"><div class="dh"><span>'+fday(d.day)+'</span><span class="mute sm">'+all.length+' bài</span></div>'+(all.join('')||'<div class="mute sm">Chưa lên lịch</div>')+'</div>'}).join('')+'</div>';
   var sys='<div class="card"><div class="ch"><h3>'+I('shield-check')+'Vận hành</h3><button class="btn sm" onclick="go(\'settings\')">'+I('settings')+'Cài đặt</button></div><div class="cb">'+
    (s.paused?'<div class="note warn" style="margin-bottom:12px">'+I('pause')+'<div>Đang <b>tạm dừng</b>: Claude không làm video mới.</div></div>':'')+
-   opt('Số video mỗi ngày',s.videos_per_day+' video')+opt('Khung giờ',s.post_times.slice(0,s.videos_per_day).join(' · ')||'—')+
+   opt('Bộ sưu tập mỗi ngày',s.videos_per_day+' video')+opt('Khung giờ',s.post_times.slice(0,s.videos_per_day).join(' · ')||'—')+
    opt('Nền tảng',['tiktok','facebook','threads'].map(function(p){return '<span class="tag'+(s.platforms.indexOf(p)>=0?' on':'')+'">'+{tiktok:'TikTok',facebook:'Facebook',threads:'Threads'}[p]+'</span>'}).join(''))+
-   opt('Video bộ sưu tập',s.collection_every?('Mỗi '+s.collection_every+' ngày'):'Tắt')+
-   opt('Bình luận link Facebook',FB&&FB.last_run?('Lần cuối '+vnTime(FB.last_run.at)+' · '+FB.last_run.commented+' bình luận'):(FB&&FB.connected?'Chưa chạy':'Chưa kết nối'))+
+    opt('Bình luận link Facebook',FB&&FB.last_run?('Lần cuối '+vnTime(FB.last_run.at)+' · '+FB.last_run.commented+' bình luận'):(FB&&FB.connected?'Chưa chạy':'Chưa kết nối'))+
    opt('Claude chạy tự động','Mỗi ngày lúc 05:13')+'</div></div>';
   v.innerHTML=head('Tổng quan','Kênh @dieplam1403 · TikTok, Facebook Reels, Threads','<button class="btn" onclick="load()">'+I('refresh-cw')+'Làm mới</button>')+kp+
    '<div class="grid g2"><div>'+today+sys+'</div><div>'+wk+'</div></div>'}
@@ -194,7 +194,7 @@ function vSchedule(v){var all=schedRows(),cnt={};all.forEach(function(r){cnt[r.s
   var chips='<div class="chips"><button class="chip'+(!SF.status?' on':'')+'" onclick="SF.status=\'\';render()">Tất cả<i>'+all.length+'</i></button>'+Object.keys(ST).filter(function(k){return cnt[k]}).map(function(k){return '<button class="chip'+(SF.status===k?' on':'')+'" onclick="SF.status=\''+k+'\';render()">'+ST[k][0]+'<i>'+cnt[k]+'</i></button>'}).join('')+'</div>';
   var tb='<div class="card"><div class="ch"><div class="seg"><button class="'+(SF.when==='up'?'on':'')+'" onclick="SF.when=\'up\';SF.status=\'\';render()">Sắp tới</button><button class="'+(SF.when==='past'?'on':'')+'" onclick="SF.when=\'past\';SF.status=\'\';render()">Đã qua</button></div>'+
    '<div class="row">'+chips+'<label class="search">'+I('search')+'<input class="inp" placeholder="Tìm mã, tên, caption…" value="'+e(SF.q)+'" oninput="SF.q=this.value;schedBody()"></label></div></div><div class="tw" id="sb"></div></div>';
-  v.innerHTML=head('Lịch đăng','Bài video đơn và video bộ sưu tập. Bấm vào một dòng để xem caption, lỗi và file video.','<button class="btn" onclick="load()">'+I('refresh-cw')+'Làm mới</button>')+tb;schedBody()}
+  v.innerHTML=head('Lịch đăng','Video bộ sưu tập (và các video đơn đã làm trước đây). Bấm vào một dòng để xem caption, lỗi và file video.','<button class="btn" onclick="load()">'+I('refresh-cw')+'Làm mới</button>')+tb;schedBody()}
 function schedBody(){var el=$('sb');if(!el)return;
   var q=SF.q.trim().toLowerCase(),rows=schedRows().filter(function(r){return(!SF.status||r.status===SF.status)&&(!q||(r.code+' '+r.name+' '+(r.caption||'')).toLowerCase().indexOf(q)>=0)});
   rows.sort(function(a,b){var x=a.day+a.slot,y=b.day+b.slot;return SF.when==='up'?(x<y?-1:1):(x<y?1:-1)});
@@ -294,34 +294,20 @@ function vSettings(v){var s=D.settings,pl=function(id,k,l,d){return '<div class=
   v.innerHTML=head('Cài đặt','Thay đổi được áp dụng từ lần Claude chạy kế tiếp. Bài đã dựng hoặc đã hẹn đăng giữ nguyên giờ cũ.','<button class="btn pri" onclick="saveSettings()">'+I('check')+'Lưu cài đặt</button>')+
   '<div class="grid g2"><div>'+
   '<div class="card"><div class="ch"><h3>'+I('calendar-clock')+'Lịch đăng</h3></div><div class="cb">'+
-   '<div class="field"><label>Số video mỗi ngày</label><input id="vpd" class="inp" type="number" min="0" max="10" value="'+s.videos_per_day+'" style="width:110px"><div class="hint">Dùng N khung giờ đầu tiên bên dưới, mỗi khung 1 video.</div></div>'+
+   '<div class="field"><label>Số video bộ sưu tập mỗi ngày</label><input id="vpd" class="inp" type="number" min="0" max="10" value="'+s.videos_per_day+'" style="width:110px"><div class="hint">Dùng N khung giờ đầu tiên bên dưới, mỗi khung 1 video.</div></div>'+
    '<div class="field"><label>Khung giờ đăng</label><input id="pt" class="inp" style="width:100%" value="'+e(s.post_times.join(', '))+'"><div class="hint">Cách nhau bằng dấu phẩy, giờ Việt Nam. <code>07:00-08:00</code> = đăng ngẫu nhiên trong khung; <code>19:30</code> = giờ cố định.</div></div>'+
   '</div></div>'+
-  '<div class="card"><div class="ch"><h3>'+I('layers')+'Video bộ sưu tập</h3></div><div class="cb">'+
-   '<div class="grid" style="grid-template-columns:1fr 1fr"><div class="field"><label>Cứ mấy ngày 1 video</label><input id="ce" class="inp" type="number" min="0" max="14" value="'+(s.collection_every||0)+'" style="width:110px"><div class="hint">0 = tắt · 1 = mỗi ngày · 2 = cách ngày</div></div>'+
-   '<div class="field"><label>Bắt đầu từ ngày</label><input id="ca" class="inp" type="date" value="'+e(s.collection_anchor||'')+'"></div></div>'+
-   '<div class="hint mute sm">Ngày có video bộ sưu tập, video này thay video đơn ở khung giờ cuối cùng.</div></div></div>'+
   '</div><div>'+
-  '<div class="card"><div class="ch"><h3>'+I('send')+'Nền tảng đăng</h3></div><div class="cb">'+pl('ptt','tiktok','TikTok','Video')+pl('pfb','facebook','Facebook Reels','Video, tự bình luận link sau khoảng 10 phút')+pl('pth','threads','Threads','4 ảnh cắt từ video + link ở trả lời')+'</div></div>'+
+  '<div class="card"><div class="ch"><h3>'+I('send')+'Nền tảng đăng</h3></div><div class="cb">'+pl('ptt','tiktok','TikTok','Video')+pl('pfb','facebook','Facebook Reels','Video, tự bình luận link sau khoảng 10 phút')+pl('pth','threads','Threads','Video + link từng set ở trả lời')+'</div></div>'+
   '<div class="card"><div class="ch"><h3>'+I('pause')+'Tạm dừng</h3></div><div class="cb"><div class="opt"><div><b>Tạm dừng làm và đăng video</b><span>Claude vẫn đồng bộ sản phẩm nhưng không tạo bài mới.</span></div><label class="sw"><input type="checkbox" id="pause"'+(s.paused?' checked':'')+'><span></span></label></div></div></div>'+
-  '<div class="card"><div class="ch"><h3>'+I('mic')+'Giọng đọc ElevenLabs</h3><span class="sub">Video đơn = review giọng Adam</span></div><div class="cb" id="elc"><div class="mute">Đang kiểm tra…</div></div></div>'+
   '<div class="card"><div class="ch"><h3>'+I('lock')+'Đổi mật khẩu</h3></div><div class="cb"><div class="field"><label>Mật khẩu hiện tại</label><input id="pw0" class="inp" type="password" style="width:100%" autocomplete="current-password"></div><div class="field"><label>Mật khẩu mới</label><input id="pw1" class="inp" type="password" style="width:100%" autocomplete="new-password"><div class="hint">Tối thiểu 10 ký tự. Đổi xong sẽ phải đăng nhập lại.</div></div><button class="btn" onclick="changePw()">'+I('lock')+'Đổi mật khẩu</button></div></div>'+
   '</div></div>'+
-  '<div class="note">'+I('info')+'<div>Claude chạy tự động mỗi ngày lúc 05:13: đồng bộ folder mới trên Drive, dự phòng bình luận link Reel còn sót, lấp đầy 10 bài sắp đăng (ưu tiên sản phẩm chưa đăng, hết thì quay vòng mã đăng lâu nhất), dựng video và hẹn đăng.</div></div>';elLoad()}
-function elView(st){var el=$('elc');if(!el)return;var h='';
-  if(!st.set)h='<div class="note warn" style="margin-bottom:12px">'+I('circle-alert')+'<div>Chưa có key: lịch chạy sẽ không dựng được video review (bài bị đánh dấu Lỗi).</div></div>';
-  else if(!st.ok)h='<div class="note warn" style="margin-bottom:12px">'+I('circle-alert')+'<div>Key lỗi: '+e(st.error)+'</div></div>';
-  else{var left=st.limit-st.used,per=600;h=opt('Gói',e(st.tier||''))+opt('Đã dùng',fmt(st.used)+' / '+fmt(st.limit)+' ký tự')+opt('Còn lại','<b'+(left<per*3?' style="color:var(--bad)"':'')+'>'+fmt(left)+' ký tự</b> · khoảng '+Math.max(0,Math.floor(left/per))+' video')+(st.reset?opt('Làm mới quota',vnTime(st.reset)):'')+'<div style="height:12px"></div>'}
-  h+='<div class="field"><label>'+(st.set?'Đổi key':'API key')+'</label><input id="elk" class="inp" type="password" style="width:100%" autocomplete="off" placeholder="sk_…"><div class="hint">Lấy ở elevenlabs.io → Developers → API Keys. Key chỉ lưu trên server, không hiện lại.</div></div><div class="row"><button class="btn pri" onclick="elSave()">'+I('shield-check')+'Lưu và kiểm tra</button>'+(st.set?'<button class="btn dng" onclick="elRemove()">'+I('x')+'Xoá key</button>':'')+'</div>';
-  el.innerHTML=h;icons()}
-function elLoad(){api('/elevenlabs').then(elView).catch(function(x){var el=$('elc');if(el)el.innerHTML='<div class="mute">Lỗi: '+e(x.message)+'</div>'})}
-function elSave(){var k=$('elk').value.trim();if(!k){toast('Dán key trước nhé',1);return}api('/elevenlabs',{method:'PUT',body:JSON.stringify({key:k})}).then(function(st){toast('Đã lưu key ElevenLabs');elView(st)}).catch(function(x){toast(x.message,1)})}
-function elRemove(){ask('Xoá key ElevenLabs?','Lịch chạy sẽ không dựng được video review cho tới khi có key mới.','Xoá key',true).then(function(ok){if(ok)api('/elevenlabs',{method:'PUT',body:JSON.stringify({remove:true})}).then(function(st){toast('Đã xoá key');elView(st)}).catch(function(x){toast(x.message,1)})})}
+  '<div class="note">'+I('info')+'<div>Claude chạy tự động mỗi ngày lúc 05:13: đồng bộ folder mới trên Drive, dự phòng bình luận link Reel còn sót, lấp đầy 10 bài sắp đăng (chọn bộ nguyên set theo chủ đề), dựng video bộ sưu tập và hẹn đăng.</div></div>'}
 function saveSettings(){var pl=[];if($('ptt').checked)pl.push('tiktok');if($('pfb').checked)pl.push('facebook');if($('pth').checked)pl.push('threads');
-  api('/settings',{method:'PUT',body:JSON.stringify({videos_per_day:Number($('vpd').value),post_times:$('pt').value.split(',').map(function(x){return x.trim()}).filter(Boolean),platforms:pl,paused:$('pause').checked,collection_every:Number($('ce').value),collection_anchor:$('ca').value||undefined})})
+  api('/settings',{method:'PUT',body:JSON.stringify({videos_per_day:Number($('vpd').value),post_times:$('pt').value.split(',').map(function(x){return x.trim()}).filter(Boolean),platforms:pl,paused:$('pause').checked})})
   .then(function(){toast('Đã lưu cài đặt');load(true)}).catch(function(x){toast(x.message,1)})}
 function changePw(){api('/password',{method:'POST',body:JSON.stringify({current:$('pw0').value,next:$('pw1').value})}).then(function(){toast('Đã đổi mật khẩu, đăng nhập lại nhé');setTimeout(function(){location.href='/login'},1200)}).catch(function(x){toast(x.message,1)})}
-function replan(){ask('Chọn lại video hôm nay?','Các bài hôm nay chưa dựng sẽ được chọn sản phẩm khác. Bài đã dựng hoặc đã hẹn giữ nguyên.','Chọn lại').then(function(ok){if(ok)api('/replan',{method:'POST',body:JSON.stringify({day:D.today.day})}).then(function(){toast('Đã chọn lại');load(true)}).catch(function(x){toast(x.message,1)})})}
+function replan(){ask('Xếp lại lịch hôm nay?','Các suất hôm nay chưa dựng sẽ được xếp lại giờ. Bài đã dựng hoặc đã hẹn giữ nguyên.','Xếp lại').then(function(ok){if(ok)api('/replan',{method:'POST',body:JSON.stringify({day:D.today.day})}).then(function(){toast('Đã xếp lại');load(true)}).catch(function(x){toast(x.message,1)})})}
 nav();load();`;
 
 export function adminPage() {

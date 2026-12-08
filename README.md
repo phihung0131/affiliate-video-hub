@@ -11,9 +11,12 @@ Hệ thống tự động cho kênh affiliate quần áo: **Cloudflare Worker** 
 | `/api/bot/*` | Claude | Đồng bộ folder Drive, lấy lịch ngày, cập nhật trạng thái, tải video tạm (Bearer key) |
 | `/api/bot/fb-comment` | Claude | Bình luận link Shopee vào Reel Facebook đã đăng hôm qua (Graph API, token Page dán ở trang quản lý → tab 💬 Facebook; mỗi bài 1 lần, bảng `fb_comments`) |
 | `/v/<key>.mp4` | Buffer | Link video tạm (tự xoá sau 3 ngày) để Buffer tải về đăng |
-| `video/` | Claude | `make_review.py` (mẫu chuẩn cho video đơn): video review giọng Adam (ElevenLabs, key qua biến `ELEVENLABS_API_KEY`) + hiệu ứng âm thanh, không nhạc, không che mặt, tốc độ 1.25x. `make_video_v2.py`: mẫu ghép nhạc, chỉ dự phòng khi hết credit ElevenLabs. `make_week.py`: video bộ sưu tập 3–7 set ghép nhạc, lộ mặt, chọn đồ theo sổ phong cách `style_catalog.json` trên Drive. Cờ `--face-cover` / `--cart-line` bật lại sticker che mặt / dòng giỏ hàng nếu cần |
+| `video/` | Claude | `make_week.py`: video bộ sưu tập 3–7 set ghép nhạc, lộ mặt, chọn đồ theo sổ phong cách `style_catalog.json` trên Drive. **Hiện chỉ làm loại video này.** `make_review.py`, `make_video_v2.py`, `make_video.py` là mẫu video đơn cũ, không còn dùng trong lịch chạy |
 
 Dữ liệu: D1 (`products`, `posts`, `searches`, `settings`), KV (`VIDEOS`). Tất cả trong gói free.
+
+## Lịch đăng
+Mỗi ngày `videos_per_day` video bộ sưu tập (hiện 2), mỗi khung giờ trong `post_times` một video; Buffer Free nên hàng chờ tối đa 10 bài/kênh. Chỉ chọn bộ mặc được ngay (set, đầm, áo dài); mã đồ lẻ được tắt trên trang Sản phẩm. Quy trình chi tiết ở `skill/SKILL.md`.
 
 ## Quy tắc mã sản phẩm
 - Mỗi folder trong Drive `Tài nguyên` = 1 sản phẩm, mã `0000`→`9999` tăng dần theo **thời gian tạo folder**.

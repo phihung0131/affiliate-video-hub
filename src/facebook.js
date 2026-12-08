@@ -51,7 +51,8 @@ export function matchReels({ day, tz = 'Asia/Ho_Chi_Minh', posts = [], cols = []
       test: (d) => new RegExp(`(^|[^0-9])mã ${p.code}([^0-9]|$)`).test(d) || (p.caption && d && d.startsWith(norm(p.caption).slice(0, 40))),
       message: postMessage(p.code, p.link) })),
     ...cols.map((c) => ({ ref_type: 'collection', ref_id: c.id, slot: c.slot, code: (c.items || []).map((x) => x.code).join(','),
-      test: (d) => !!d && ((c.caption && d.startsWith(norm(c.caption.split('\n')[0]).slice(0, 40))) || d.includes('mã từng set')),
+      // nhiều bộ/ngày: chỉ khớp chung theo "mã từng set" khi ngày đó có đúng 1 bộ, còn lại khớp theo dòng đầu rồi theo giờ
+      test: (d) => !!d && ((c.caption && d.startsWith(norm(c.caption.split('\n')[0]).slice(0, 40))) || (cols.length === 1 && d.includes('mã từng set'))),
       message: collectionMessage(c.items || []) })),
   ];
   // 1) theo caption
