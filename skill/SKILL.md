@@ -49,7 +49,7 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
 3. Ghi lại sổ: `create_file` một `style_catalog.json` mới (`application/json`, `disableConversionToGoogleType`; file lớn thì gửi bằng tham chiếu file nếu công cụ cho phép) vào thư mục gốc, kiểm tra bản mới đã có, rồi mới `trash_file` bản cũ (bản do kết nối tạo thì xoá được).
 
 **Phân loại** (nhìn ảnh/clip, không chỉ dựa vào tên): chỉ `set`, `đầm`, `áo dài` là bộ mặc được ngay.
-- `set` phải gồm CẢ đồ trên VÀ đồ dưới bán chung. Bán 2 áo = `áo`; cardigan/blazer/măng tô bán riêng = `áo khoác`; yếm cần áo trong mà không bán kèm = đồ lẻ.
+- `set` phải gồm CẢ đồ trên VÀ đồ dưới bán chung. Bán 2 áo = `áo`; cardigan/blazer/măng tô bán riêng = `áo khoác`. Váy yếm / quần yếm / set cần áo trong mà không bán kèm vẫn tính là `set` (ghi "cần phối áo trong riêng" vào `notes`).
 - `áo`, `quần`, `chân váy`, `áo khoác` là đồ lẻ: vẫn ghi vào sổ nhưng KHÔNG chọn vào video. Không tự tắt mã trên server; ghi số mã lẻ mới vào báo cáo.
 
 ## Chọn chủ đề
