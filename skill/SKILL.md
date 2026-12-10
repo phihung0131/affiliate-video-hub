@@ -64,8 +64,8 @@ Mỗi video 1 chủ đề **chưa dùng trong 5 ngày gần nhất** (xem `colle
 
 ## Chọn đồ (làm đủ, ghi lý do vào báo cáo — KHÔNG bốc đại)
 1. Lọc ứng viên: mã `enabled`, `type` là `set` / `đầm` / `áo dài`, `audience = nữ`, `score ≥ 3`, hợp **mùa hiện tại** (tháng 11–2: không dùng đồ `season: nóng` trừ chủ đề đi biển/du lịch/đi tiệc), `occasions`/`style`/`palette` khớp chủ đề.
-2. Loại mã đã có trong bộ sưu tập 7 ngày gần nhất (kể cả các video đã hẹn chưa đăng) và video còn lại trong lượt này; tránh mã của video đơn cũ đăng cùng ngày.
-3. Xếp hạng: khớp chủ đề > `score` > mã chưa từng đăng/đăng ít (`post_count`) > mã mới.
+2. **Lập shortlist bằng script (KHÔNG tự lướt sổ chọn món "đẹp nhất" — dễ lặp vài mã quen):** `python3 video/pick_outfits.py --catalog style_catalog.json --products products.json --n <số món> --today <ngày của slot> [--occasion ...] [--style ...] [--palette ...] [--type ...] [--season ...] [--allow-hot] --exclude <mã video kia trong lượt + mã video đơn cùng ngày>`. Script tự lọc bước 1, loại mã đã lên bộ sưu tập trong ~21 ngày (theo `collections` trong sổ — nhớ ghi lịch sử ngay sau khi dựng mỗi video để video sau trong cùng lượt thấy), ưu tiên mã ít lên video nhất, bốc ngẫu nhiên đều trong cùng mức. Báo lỗi không đủ mã → đổi chủ đề.
+3. Chỉ chọn món TRONG shortlist, ưu tiên món đứng trước; chỉ bỏ qua một món vì lý do hài hoà (bước 4) hoặc lỗi hình (bước 6), ghi lý do vào báo cáo.
 4. Cả bộ phải **đa dạng và hài hoà**: không 2 món cùng `type` + cùng màu đứng liền nhau; tối đa 2 món cùng `palette` (trừ chủ đề theo tông, khi đó BẮT BUỘC cùng tông); xen kẽ set/đầm; sắp thứ tự kể chuyện được (giản dị → nổi bật, món đẹp nhất để cuối).
 5. Không đủ món đạt chuẩn → đổi chủ đề, KHÔNG nhét món không hợp cho đủ số, không dùng đồ lẻ để bù.
 6. Xem lại ảnh và lưới khung hình từng món đã chọn: đúng là bộ mặc được ngay, đúng `front` (chính diện); món nào lộ lỗi thì thay.
@@ -102,7 +102,7 @@ Chống trùng: trước mỗi `create_post`, `list_posts` của đúng kênh đ
   - Reply: dòng đầu `Mã + link từng set nè 👇`, mỗi set 1 dòng `SET <n> · <tên ngắn> · mã <code>` rồi xuống dòng là link Shopee (`link` trong `GET $WORKER/api/bot/products`). Nhãn khớp video. Tổng ≤ 500 ký tự — vượt thì bỏ tên, KHÔNG bỏ mã/link. Không giá, "giỏ hàng", "mua ngay".
   - `create_post` kênh Threads: `text` = hook, `assets` = `[{video:{url}}]`, `metadata.threads = {type:"post", topic:"<topic ngắn: Mùa đông / Công sở / Hẹn hò / OOTD…>", thread:[{text: hook, assets:[{video:{url}}]}, {text: reply}]}`. Không dùng `linkAttachment`.
 - `PATCH $WORKER/api/bot/collections/<id>` `{status:"scheduled", theme, codes, caption, video_file_id, tiktok_ref, facebook_ref, threads_ref}`; lỗi thì `{status:"failed", error}`. Chỉ Threads lỗi thì vẫn `scheduled` nhưng ghi `error:"threads: <lý do>"`.
-- Thêm `{day, slot, theme, codes, hook, music}` (`music` = tên file nhạc, lấy từ trường `music` trong JSON make_week in ra) vào `collections` của sổ phong cách (giữ 60 mục gần nhất) và ghi lại sổ.
+- Thêm `{day, slot, theme, codes, hook, music}` (`music` = tên file nhạc, lấy từ trường `music` trong JSON make_week in ra) vào `collections` của sổ phong cách (giữ 120 mục gần nhất — cần cho pick_outfits và pick_music) và ghi lại sổ.
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.
