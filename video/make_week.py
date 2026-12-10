@@ -29,6 +29,8 @@ ap.add_argument("--hook2", required=True)
 ap.add_argument("--endq", default="Bà thích ngày nào nhất?")
 ap.add_argument("--watermark", default="@dieplam1403")
 ap.add_argument("--max-mb", type=float, default=20.0)
+ap.add_argument("--music-start", type=float, default=None, help="giây bắt đầu nhạc (mặc định: bốc ngẫu nhiên trong các khúc sôi động)")
+ap.add_argument("--seed", type=int, default=None, help="chỉ để test; bỏ trống khi chạy thật")
 ap.add_argument("--face-cover", action="store_true", help="dán sticker che mặt (mặc định KHÔNG che, lộ mặt người mẫu)")
 ap.add_argument("--cart-line", action="store_true", help="hiện dòng \"Giỏ hàng ở trang cá nhân\" ở thẻ cuối (mặc định tắt)")
 a = ap.parse_args()
@@ -60,13 +62,21 @@ def snap(sec, mn=1):
 plan = [("grid", None, snap(1.8, 2))] + [("day", i, snap(min(2.8, max(1.6, 11.2 / len(DAYS))), 2)) for i in range(len(DAYS))] + [("end", None, snap(2.6, 2))]
 total = sum(p[2] for p in plan)
 rms = librosa.feature.rms(y=y)[0]; music_len = len(y) / sr
+# Chọn điểm bắt đầu: KHÔNG luôn lấy đúng khúc to nhất (cùng bài sẽ luôn ra cùng 1 khúc).
+# Gom mọi phách đầu có năng lượng >= 85% khúc mạnh nhất, rồi bốc ngẫu nhiên trong đó.
+import random as _random
+_rng = _random.Random(a.seed) if a.seed is not None else _random.SystemRandom()
 start = float(beats[0]) if len(beats) else 0.0
-if music_len > total * 2.5:
-    cs = np.concatenate([[0.0], np.cumsum(rms)]); fr = len(rms) / music_len; wl = max(1, int(total * fr)); be = -1
-    for b in beats:
-        if b < music_len * .15 or b + total > music_len * .9: continue
-        i0 = int(b * fr); e = (cs[min(len(rms), i0 + wl)] - cs[i0]) / wl
-        if e > be: start, be = float(b), e
+lo, hi = (music_len * .15, music_len * .9) if music_len > total * 2.5 else (0.0, music_len)
+cs = np.concatenate([[0.0], np.cumsum(rms)]); fr = len(rms) / music_len; wl = max(1, int(total * fr)); cand = []
+for b in beats:
+    if b < lo or b + total > hi: continue
+    i0 = int(b * fr); cand.append(((cs[min(len(rms), i0 + wl)] - cs[i0]) / wl, float(b)))
+if cand:
+    top = max(e for e, _ in cand)
+    start = _rng.choice([b for e, b in cand if e >= top * .85])
+if a.music_start is not None:
+    start = a.music_start
 if start + total > music_len:
     start = max(0.0, music_len - total - 0.05)
 
@@ -266,5 +276,5 @@ while os.path.getsize(a.out) > a.max_mb * 1e6 and crf < 29:
     crf += 2; encode(crf)
 base = os.path.splitext(a.out)[0]; cover = base + "_cover.png"
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", silent, "-frames:v", "1", cover], check=True)
-print(json.dumps({"out": a.out, "cover": cover, "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2),
+print(json.dumps({"out": a.out, "cover": cover, "seconds": round(total, 2), "bpm": round(bpm, 1), "music_start": round(start, 2), "music": os.path.basename(a.music),
                   "mb": round(os.path.getsize(a.out) / 1e6, 2), "crf": crf, "template": "week"}, ensure_ascii=False))

@@ -37,7 +37,7 @@ Mọi video phải đồng nhất theo chuẩn dưới đây; không tự sáng 
 6. Cập nhật sổ phong cách, rồi với **từng mục** trong `collections.todo` (theo ngày rồi `slot`): chọn chủ đề → chọn đồ → dựng → đăng. Một mục lỗi thì ghi `failed` và làm tiếp mục sau.
 
 ## Sổ phong cách (làm trước khi chọn đồ)
-1. Tải `style_catalog.json` (Drive, thư mục gốc). Cấu trúc: `products{<code>: {...}}` và `collections[]` (lịch sử: `{day, slot, theme, codes, hook}`).
+1. Tải `style_catalog.json` (Drive, thư mục gốc). Cấu trúc: `products{<code>: {...}}` và `collections[]` (lịch sử: `{day, slot, theme, codes, hook, music}`).
 2. Các mã `enabled` chưa có trong sổ: phân tích **tối đa 12 mã/lượt**, ưu tiên mã mới nhất. Với mỗi mã: tải `<folder>.jpg` + 3 clip, xem ảnh và lưới khung hình (ffmpeg `fps=1,tile=8x1`) rồi ghi:
    - `name`, `type` (set/đầm/áo dài/áo/quần/chân váy/áo khoác — xem "Phân loại" bên dưới), `colors`, `palette` (tông chính: trắng-kem / hồng / xanh / nâu-be / đen / pastel / rực rỡ),
    - `style` (công sở, thanh lịch, tiểu thư, dễ thương, năng động, cá tính, vintage, sang, sexy nhẹ, basic),
@@ -73,7 +73,11 @@ Mỗi video 1 chủ đề **chưa dùng trong 5 ngày gần nhất** (xem `colle
 ## Dựng video
 - Với mỗi món: tải `<folder>_v1/_v2/_v3.mp4` và `<folder>.jpg` vào `/tmp/p<code>/` đúng tên gốc; đoạn dính giao diện điện thoại/app thì cắt bằng ffmpeg (`-ss`). Folder có thể đã được chuyển chỗ trên Drive: tìm file theo `folder_id` của sản phẩm.
 - `days.json`: `[{"label":"SET 1"|"THỨ 2"…, "dir":"/tmp/p<code>", "code", "name":"<tên ngắn ≤ 18 ký tự>", "when":"<dịp ≤ 14 ký tự>", "clip", "frac"}]`.
-- `python3 video/make_week.py --days days.json --music <mp3 ngẫu nhiên trong Nhạc nền> --out <scratchpad>/bst_<day>_<HHMM>.mp4 --max-mb 7 --hook1 "<≤22 ký tự>" --hook2 "<câu hỏi ≤22 ký tự>" --endq "<≤22 ký tự, vd Bà chọn set nào?>"`. `<scratchpad>` là thư mục tạm của phiên (cần để tải lên Drive bằng tham chiếu file). Hai video cùng lượt dùng 2 bài nhạc khác nhau. Mặc định lộ mặt và không có dòng giỏ hàng — KHÔNG bật `--face-cover` / `--cart-line`.
+- **Chọn nhạc (KHÔNG tự chọn bằng mắt — dễ bị lặp vài bài đầu danh sách):**
+  1. Liệt kê ĐỦ thư mục `Nhạc nền` (`parentId = '<Nhạc nền>'`): Drive chỉ trả ~5 file mỗi trang dù đặt `pageSize` lớn → lật `nextPageToken` tới khi hết; lưu mỗi trang thành 1 file JSON.
+  2. `python3 video/pick_music.py --tracks <các file trang> --catalog style_catalog.json --n <số video lượt này>` → danh sách bài (khác nhau, ngẫu nhiên đều, bỏ các bài dùng trong ~20 video gần nhất, ưu tiên bài ít dùng). Dùng đúng thứ tự trả về: bài 1 cho video 1, bài 2 cho video 2…
+  3. Tải từng bài về scratchpad **giữ nguyên tên file trên Drive** (để lịch sử ghi đúng tên).
+- `python3 video/make_week.py --days days.json --music <bài pick_music chọn> --out <scratchpad>/bst_<day>_<HHMM>.mp4 --max-mb 7 --hook1 "<≤22 ký tự>" --hook2 "<câu hỏi ≤22 ký tự>" --endq "<≤22 ký tự, vd Bà chọn set nào?>"`. `<scratchpad>` là thư mục tạm của phiên (cần để tải lên Drive bằng tham chiếu file). Hai video cùng lượt dùng 2 bài nhạc khác nhau (pick_music đã đảm bảo). Điểm bắt đầu nhạc được bốc ngẫu nhiên trong các khúc sôi động của bài — không truyền `--music-start` / `--seed` khi chạy thật. Mặc định lộ mặt và không có dòng giỏ hàng — KHÔNG bật `--face-cover` / `--cart-line`.
 - Tự kiểm tra (`ffmpeg -vf "fps=1,scale=180:-1,tile=6x3"`): không sticker che mặt; nhãn không che mặt/sản phẩm; cảnh nào cũng thấy mặt trước bộ đồ; mỗi ô lưới mở đầu thấy rõ bộ đồ; bảng cuối đủ dòng, đúng mã; `seconds` 12–18. Sai thì đổi `clip`/`frac` rồi dựng lại.
 - Tải lên Drive `Video đã làm`, tên `<day>_<HHMM>_bst_<chủ-đề-không-dấu>.mp4` (gửi bằng tham chiếu file). Drive từ chối thì không tìm cách lách: vẫn đăng, ghi vào báo cáo.
 - `PATCH $WORKER/api/bot/collections/<id>` `{status:"rendered", theme, codes:"0003,0011,…", caption, video_file_id}` ngay (lượt sau làm tiếp được).
@@ -98,7 +102,7 @@ Chống trùng: trước mỗi `create_post`, `list_posts` của đúng kênh đ
   - Reply: dòng đầu `Mã + link từng set nè 👇`, mỗi set 1 dòng `SET <n> · <tên ngắn> · mã <code>` rồi xuống dòng là link Shopee (`link` trong `GET $WORKER/api/bot/products`). Nhãn khớp video. Tổng ≤ 500 ký tự — vượt thì bỏ tên, KHÔNG bỏ mã/link. Không giá, "giỏ hàng", "mua ngay".
   - `create_post` kênh Threads: `text` = hook, `assets` = `[{video:{url}}]`, `metadata.threads = {type:"post", topic:"<topic ngắn: Mùa đông / Công sở / Hẹn hò / OOTD…>", thread:[{text: hook, assets:[{video:{url}}]}, {text: reply}]}`. Không dùng `linkAttachment`.
 - `PATCH $WORKER/api/bot/collections/<id>` `{status:"scheduled", theme, codes, caption, video_file_id, tiktok_ref, facebook_ref, threads_ref}`; lỗi thì `{status:"failed", error}`. Chỉ Threads lỗi thì vẫn `scheduled` nhưng ghi `error:"threads: <lý do>"`.
-- Thêm `{day, slot, theme, codes, hook}` vào `collections` của sổ phong cách (giữ 60 mục gần nhất) và ghi lại sổ.
+- Thêm `{day, slot, theme, codes, hook, music}` (`music` = tên file nhạc, lấy từ trường `music` trong JSON make_week in ra) vào `collections` của sổ phong cách (giữ 60 mục gần nhất) và ghi lại sổ.
 
 ## Làm gọn tên (từ name.txt lộn xộn trên sàn)
 - Bỏ: tên shop, mã SP, emoji, ngoặc, "freeship", "hàng có sẵn", size, "[HÀNG MỚI]", ký tự lặp.
