@@ -256,7 +256,7 @@ function resetStats(){ask('Xoá toàn bộ dữ liệu thống kê?','Mọi lư�
 
 /* ---------- Facebook ---------- */
 var EXPLORER='https://developers.facebook.com/tools/explorer/';
-function vFacebook(v){v.innerHTML=head('Facebook','Tự bình luận link Shopee vào Reel khoảng 10 phút sau khi video lên (Worker kiểm tra mỗi 10 phút).','<button class="btn" onclick="render()">'+I('refresh-cw')+'Làm mới</button>')+'<div id="fbv"><div class="skel">Đang tải…</div></div>';
+function vFacebook(v){v.innerHTML=head('Facebook','Tự bình luận link Shopee vào Reel khoảng 1,5 tiếng sau giờ đăng (Worker kiểm tra mỗi 10 phút).','<button class="btn" onclick="render()">'+I('refresh-cw')+'Làm mới</button>')+'<div id="fbv"><div class="skel">Đang tải…</div></div>';
   api('/fb').then(function(F){FB=F;fbView(F)}).catch(function(x){var d=$('fbv');if(d)d.innerHTML='<div class="card"><div class="empty">Lỗi: '+e(x.message)+'</div></div>'})}
 function fbView(F){var el=$('fbv');if(!el)return;var lr=F.last_run,log=F.log||[];
   var st='<div class="kpis">'+kpi('message-square-text','Kết nối',F.connected?'<span style="font-size:17px">'+e(F.page_name||F.page_id)+'</span>':'<span style="font-size:17px;color:var(--bad)">Chưa kết nối</span>',F.connected?'Page ID '+e(F.page_id):'Làm theo hướng dẫn bên dưới')+
@@ -298,7 +298,7 @@ function vSettings(v){var s=D.settings,pl=function(id,k,l,d){return '<div class=
    '<div class="field"><label>Khung giờ đăng</label><input id="pt" class="inp" style="width:100%" value="'+e(s.post_times.join(', '))+'"><div class="hint">Cách nhau bằng dấu phẩy, giờ Việt Nam. <code>07:00-08:00</code> = đăng ngẫu nhiên trong khung; <code>19:30</code> = giờ cố định.</div></div>'+
   '</div></div>'+
   '</div><div>'+
-  '<div class="card"><div class="ch"><h3>'+I('send')+'Nền tảng đăng</h3></div><div class="cb">'+pl('ptt','tiktok','TikTok','Video')+pl('pfb','facebook','Facebook Reels','Video, tự bình luận link sau khoảng 10 phút')+pl('pth','threads','Threads','Video + link từng set ở trả lời')+'</div></div>'+
+  '<div class="card"><div class="ch"><h3>'+I('send')+'Nền tảng đăng</h3></div><div class="cb">'+pl('ptt','tiktok','TikTok','Video')+pl('pfb','facebook','Facebook Reels','Video, tự bình luận link sau khoảng 1,5 tiếng')+pl('pth','threads','Threads','Video + link từng set ở trả lời')+'</div></div>'+
   '<div class="card"><div class="ch"><h3>'+I('pause')+'Tạm dừng</h3></div><div class="cb"><div class="opt"><div><b>Tạm dừng làm và đăng video</b><span>Claude vẫn đồng bộ sản phẩm nhưng không tạo bài mới.</span></div><label class="sw"><input type="checkbox" id="pause"'+(s.paused?' checked':'')+'><span></span></label></div></div></div>'+
   '<div class="card"><div class="ch"><h3>'+I('lock')+'Đổi mật khẩu</h3></div><div class="cb"><div class="field"><label>Mật khẩu hiện tại</label><input id="pw0" class="inp" type="password" style="width:100%" autocomplete="current-password"></div><div class="field"><label>Mật khẩu mới</label><input id="pw1" class="inp" type="password" style="width:100%" autocomplete="new-password"><div class="hint">Tối thiểu 10 ký tự. Đổi xong sẽ phải đăng nhập lại.</div></div><button class="btn" onclick="changePw()">'+I('lock')+'Đổi mật khẩu</button></div></div>'+
   '</div></div>'+

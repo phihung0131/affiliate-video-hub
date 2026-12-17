@@ -386,11 +386,13 @@ async function fillImages(db, codes, max = 6, env) {
   return ok;
 }
 
-// Bình luận link vào Reel ~10 phút sau giờ đăng (hôm nay + hôm qua). Chỉ gọi Facebook khi có bài đến hạn chưa bình luận.
+const COMMENT_DELAY_MIN = 90; // bình luận link sau giờ đăng 1,5 tiếng
+
+// Bình luận link vào Reel COMMENT_DELAY_MIN phút sau giờ đăng (hôm nay + hôm qua). Chỉ gọi Facebook khi có bài đến hạn chưa bình luận.
 async function autoComment(db, env) {
   const fb = await db.prepare("SELECT value FROM settings WHERE key='fb_page_token'").first();
   if (!fb?.value) return null;
-  const cut = iso(Date.now() + VN - 10 * 60_000).slice(0, 16).replace('T', ' ');
+  const cut = iso(Date.now() + VN - COMMENT_DELAY_MIN * 60_000).slice(0, 16).replace('T', ' ');
   const days = [iso(Date.now() + VN).slice(0, 10), iso(Date.now() + VN - 86400_000).slice(0, 10)];
   const { results } = await db.prepare(`
     SELECT day FROM posts p WHERE p.day IN (?,?) AND p.status IN ('scheduled','posted') AND p.facebook_ref IS NOT NULL AND (p.day || ' ' || p.slot) <= ?
@@ -404,7 +406,7 @@ async function autoComment(db, env) {
   if (!lock.meta?.changes) return 'locked';
   const out = [];
   for (const { day } of results) {
-    try { const r = await commentDay(db, env, { day }); out.push({ day, commented: r.commented.length, missing: r.missing.length, errors: r.errors.length }); }
+    try { const r = await commentDay(db, env, { day, before: cut }); out.push({ day, commented: r.commented.length, missing: r.missing.length, errors: r.errors.length }); }
     catch (e) { out.push({ day, error: e.message }); }
   }
   return out;

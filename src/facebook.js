@@ -42,7 +42,7 @@ function usefulName(name, link) {
 // Ghép Reel trên Page với bài của server trong ngày `day`.
 // posts: [{id, code, slot, link, caption}], cols: [{id, slot, caption, items}], reels: [{id, description, created_time}]
 // Ưu tiên khớp theo caption ("mã 0014" / dòng đầu caption bộ sưu tập), không khớp được thì theo giờ đăng (±30 phút).
-export function matchReels({ day, tz = 'Asia/Ho_Chi_Minh', posts = [], cols = [], reels = [] }) {
+export function matchReels({ day, tz = 'Asia/Ho_Chi_Minh', posts = [], cols = [], reels = [], onlyCol = cols.length === 1 }) {
   const R = reels.map((r) => ({ ...r, _d: norm(r.description), _t: r.created_time ? localParts(r.created_time, tz) : null }))
     .filter((r) => !r._t || r._t.day === day);
   const used = new Set(), out = [], missing = [];
@@ -52,7 +52,7 @@ export function matchReels({ day, tz = 'Asia/Ho_Chi_Minh', posts = [], cols = []
       message: postMessage(p.code, p.link) })),
     ...cols.map((c) => ({ ref_type: 'collection', ref_id: c.id, slot: c.slot, code: (c.items || []).map((x) => x.code).join(','),
       // nhiều bộ/ngày: chỉ khớp chung theo "mã từng set" khi ngày đó có đúng 1 bộ, còn lại khớp theo dòng đầu rồi theo giờ
-      test: (d) => !!d && ((c.caption && d.startsWith(norm(c.caption.split('\n')[0]).slice(0, 40))) || (cols.length === 1 && d.includes('mã từng set'))),
+      test: (d) => !!d && ((c.caption && d.startsWith(norm(c.caption.split('\n')[0]).slice(0, 40))) || (onlyCol && d.includes('mã từng set'))),
       message: collectionMessage(c.items || []) })),
   ];
   // 1) theo caption
@@ -166,7 +166,7 @@ async function listReels(env, pageId, token) {
 }
 
 // Bình luận link cho mọi Reel đã đăng trong ngày `day` (mặc định: hôm qua). Idempotent.
-export async function commentDay(db, env, { day, dry = false, tz = 'Asia/Ho_Chi_Minh', today } = {}) {
+export async function commentDay(db, env, { day, dry = false, tz = 'Asia/Ho_Chi_Minh', today, before } = {}) {
   const s = await getFb(db);
   if (!s.fb_page_token) throw new FbError('Chưa kết nối Facebook — vào trang quản lý, tab Facebook, dán token Page', 409);
   if (!day) {
@@ -187,12 +187,17 @@ export async function commentDay(db, env, { day, dry = false, tz = 'Asia/Ho_Chi_
     .map((code) => ({ code, name: shortName(P.get(code)?.name || P.get(code)?.folder_name), link: P.get(code)?.link })) }));
   const { results: done } = await db.prepare('SELECT ref_type, ref_id FROM fb_comments WHERE day=?').bind(day).all();
   const isDone = (t, id) => done.some((d) => d.ref_type === t && d.ref_id === id);
-  const todoPosts = posts.filter((p) => !isDone('post', p.id)), todoCols = cols.filter((c) => !isDone('collection', c.id));
+  // `before` ('YYYY-MM-DD HH:MM', lượt tự động): bỏ qua bài chưa đủ thời gian chờ sau giờ đăng
+  const due = (x) => !before || `${day} ${x.slot}` <= before;
+  const todoPosts = posts.filter((p) => !isDone('post', p.id) && due(p)), todoCols = cols.filter((c) => !isDone('collection', c.id) && due(c));
 
   const res = { day, page: s.fb_page_name || pageId, dry, commented: [], already: done.length, missing: [], errors: [] };
   if (todoPosts.length || todoCols.length) {
-    const reels = await listReels(env, pageId, token);
-    const { matched, missing } = matchReels({ day, tz, posts: todoPosts, cols: todoCols, reels });
+    // Reel đã bình luận cho bài khác thì không ghép lại
+    const { results: usedRows } = await db.prepare('SELECT fb_video_id FROM fb_comments WHERE day=?').bind(day).all();
+    const usedReels = new Set(usedRows.map((r) => r.fb_video_id));
+    const reels = (await listReels(env, pageId, token)).filter((r) => !usedReels.has(r.id));
+    const { matched, missing } = matchReels({ day, tz, posts: todoPosts, cols: todoCols, reels, onlyCol: cols.length === 1 });
     res.missing = missing;
     for (const m of matched) {
       const row = { ref_type: m.ref_type, ref_id: m.ref_id, code: m.code, slot: m.slot, video_id: m.video_id, how: m.how, message: m.message };
