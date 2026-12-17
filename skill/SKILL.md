@@ -87,7 +87,6 @@ Mỗi video 1 chủ đề **chưa dùng trong 5 ngày gần nhất** (xem `colle
 ```
 <Hook hỏi chị em theo chủ đề> 👀
 <1 dòng tóm tắt: số set + dịp/điểm chung> ✨
-Mã từng set ở cuối video nha 👇
 #outfit #phoidoxinh #thoitrangnu #<tag chủ đề> #<tag chủ đề>
 ```
 - Đúng 5 hashtag, không dấu, chữ thường (tag chủ đề vd `#outfitmoingay #didilam #outfithenho #outfitditiec #outfitmualanh`). Không `#fyp #xuhuong #viral`.
