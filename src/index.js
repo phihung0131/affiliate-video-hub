@@ -386,14 +386,14 @@ async function fillImages(db, codes, max = 6, env) {
   return ok;
 }
 
-const COMMENT_DELAY_MIN = 90; // bình luận link sau giờ đăng 1,5 tiếng
+const COMMENT_DELAY_MIN = 1440; // bình luận link sau giờ đăng 1 ngày
 
-// Bình luận link vào Reel COMMENT_DELAY_MIN phút sau giờ đăng (hôm nay + hôm qua). Chỉ gọi Facebook khi có bài đến hạn chưa bình luận.
+// Bình luận link vào Reel COMMENT_DELAY_MIN phút sau giờ đăng (bài của hôm qua + hôm kia: bài đăng ngày D đến hạn vào ngày D+1). Chỉ gọi Facebook khi có bài đến hạn chưa bình luận.
 async function autoComment(db, env) {
   const fb = await db.prepare("SELECT value FROM settings WHERE key='fb_page_token'").first();
   if (!fb?.value) return null;
   const cut = iso(Date.now() + VN - COMMENT_DELAY_MIN * 60_000).slice(0, 16).replace('T', ' ');
-  const days = [iso(Date.now() + VN).slice(0, 10), iso(Date.now() + VN - 86400_000).slice(0, 10)];
+  const days = [iso(Date.now() + VN - 86400_000).slice(0, 10), iso(Date.now() + VN - 2 * 86400_000).slice(0, 10)];
   const { results } = await db.prepare(`
     SELECT day FROM posts p WHERE p.day IN (?,?) AND p.status IN ('scheduled','posted') AND p.facebook_ref IS NOT NULL AND (p.day || ' ' || p.slot) <= ?
       AND NOT EXISTS (SELECT 1 FROM fb_comments f WHERE f.ref_type='post' AND f.ref_id=p.id)
